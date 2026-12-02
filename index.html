@@ -1,0 +1,413 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+        content="Cleanroom Layout and Energy Decision Support System">
+
+    <title>Cleanroom Design & Energy System</title>
+
+    <link rel="stylesheet" href="./css/style.css">
+
+    <script type="module" src="./js/app.js"></script>
+</head>
+
+<body>
+
+    <!-- Navigation -->
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-icon">C</div>
+            <div class="brand-text">
+                <h1>Cleanroom Design</h1>
+                <span>LAYOUT & ENERGY DECISION SUPPORT</span>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <div class="api-status" id="apiStatus">
+                <span class="status-dot"></span>
+                <span id="apiStatusText">Connecting...</span>
+            </div>
+
+            <button
+                type="button"
+                id="languageToggle"
+                class="language-button">
+                中文
+            </button>
+        </div>
+    </header>
+
+
+    <!-- Main Content -->
+    <main class="main-container">
+
+        <!-- Page Introduction -->
+        <section class="page-heading">
+            <div>
+                <p class="eyebrow">ENGINEERING DESIGN TOOL</p>
+
+                <h2 id="pageTitle">
+                    Cleanroom Configuration
+                </h2>
+
+                <p id="pageDescription">
+                    Configure room parameters and select FFU equipment
+                    to evaluate airflow and energy performance.
+                </p>
+            </div>
+
+            <div class="project-tag">
+                <span>PROJECT</span>
+                <strong>CR-001</strong>
+            </div>
+        </section>
+
+
+        <!-- Room Configuration -->
+        <section class="dashboard-section" id="workspace">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">01</span>
+                    <h3 id="roomSectionTitle">
+                        Room Configuration
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    SPACE PARAMETERS
+                </span>
+            </div>
+
+            <div class="panel room-panel">
+
+                <div class="input-grid">
+
+                    <div class="form-group">
+                        <label for="roomLength">
+                            Room Length (m)
+                        </label>
+
+                        <input
+                            type="number"
+                            id="roomLength"
+                            min="0"
+                            step="0.1"
+                            value="40">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="roomWidth">
+                            Room Width (m)
+                        </label>
+
+                        <input
+                            type="number"
+                            id="roomWidth"
+                            min="0"
+                            step="0.1"
+                            value="25">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="roomHeight">
+                            Room Height (m)
+                        </label>
+
+                        <input
+                            type="number"
+                            id="roomHeight"
+                            min="0"
+                            step="0.1"
+                            value="4">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="targetACH">
+                            Target Air Changes (ACH)
+                        </label>
+
+                        <input
+                            type="number"
+                            id="targetACH"
+                            min="0"
+                            step="1"
+                            value="25">
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- Equipment Selection -->
+        <section class="dashboard-section" id="equipment">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">02</span>
+                    <h3 id="equipmentSectionTitle">
+                        FFU Equipment Selection
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    EQUIPMENT DATABASE
+                </span>
+            </div>
+
+            <div class="panel equipment-panel">
+
+                <div class="input-grid">
+
+                    <div class="form-group">
+                        <label for="manufacturerSelect">
+                            Manufacturer
+                        </label>
+
+                        <select id="manufacturerSelect">
+                            <option value="">Select Manufacturer</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="modelSelect">
+                            FFU Model
+                        </label>
+
+                        <select id="modelSelect" disabled>
+                            <option value="">Select Model</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <div
+                    id="equipmentDetails"
+                    class="equipment-details">
+
+                    <p class="empty-message">
+                        Select an FFU model to view its specifications.
+                    </p>
+
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- Engineering Results -->
+        <section class="dashboard-section" id="results">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">03</span>
+                    <h3 id="resultsSectionTitle">
+                        Engineering Analysis
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    PERFORMANCE RESULTS
+                </span>
+            </div>
+
+            <div class="results-grid">
+
+                <article class="result-card">
+                    <span>Required FFU Quantity</span>
+                    <strong id="resultFFU">--</strong>
+                    <small>Units</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Total Airflow</span>
+                    <strong id="resultAirflow">--</strong>
+                    <small>m³/h</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Actual ACH</span>
+                    <strong id="resultACH">--</strong>
+                    <small>ACH</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Fan Power</span>
+                    <strong id="resultPower">--</strong>
+                    <small>kW</small>
+                </article>
+
+            </div>
+
+            <div class="panel calculation-panel">
+
+                <h4>Calculation Status</h4>
+
+                <p id="calculationMessage">
+                    Select an FFU model and configure room parameters
+                    to begin engineering calculations.
+                </p>
+
+                <button
+                    type="button"
+                    id="calculateButton"
+                    class="primary-button"
+                    disabled>
+                    Calculate Performance
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- Energy Estimation -->
+        <section class="dashboard-section" id="energy">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">04</span>
+                    <h3 id="energySectionTitle">
+                        Energy Estimation
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    ENERGY ANALYSIS
+                </span>
+            </div>
+
+            <div class="panel energy-panel">
+
+                <div class="input-grid">
+
+                    <div class="form-group">
+                        <label for="electricityRate">
+                            Electricity Rate (NT$/kWh)
+                        </label>
+
+                        <input
+                            type="number"
+                            id="electricityRate"
+                            min="0"
+                            step="0.01"
+                            value="3.5">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="operatingHours">
+                            Operating Hours per Day
+                        </label>
+
+                        <input
+                            type="number"
+                            id="operatingHours"
+                            min="0"
+                            max="24"
+                            step="0.5"
+                            value="24">
+                    </div>
+
+                </div>
+
+                <div class="energy-results">
+
+                    <div>
+                        <span>Daily Energy Consumption</span>
+                        <strong id="dailyEnergy">-- kWh</strong>
+                    </div>
+
+                    <div>
+                        <span>Monthly Electricity Cost</span>
+                        <strong id="monthlyCost">-- NT$</strong>
+                    </div>
+
+                    <div>
+                        <span>Annual Electricity Cost</span>
+                        <strong id="annualCost">-- NT$</strong>
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- 2D Ceiling Layout -->
+        <section class="dashboard-section" id="ceilingLayout">
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">05</span>
+                    <h3 data-layout-copy="title">2D Ceiling Layout</h3>
+                </div>
+                <span class="section-description" data-layout-copy="schematic">PRELIMINARY LAYOUT</span>
+            </div>
+
+            <div class="panel ceiling-panel">
+                <p id="layoutMessage" class="empty-message" role="status" data-layout-copy="missing">
+                    Calculate performance to generate the ceiling layouts.
+                </p>
+                <div id="layoutWorkspace" hidden>
+                    <div class="layout-controls">
+                        <div class="form-group">
+                            <label for="layoutOption" data-layout-copy="option">Layout option</label>
+                            <select id="layoutOption">
+                                <option value="a" data-layout-copy="a">Plan A — Distributed</option>
+                                <option value="b" data-layout-copy="b">Plan B — Reserved duct corridor</option>
+                            </select>
+                        </div>
+                        <button type="button" id="resetLayout" class="layout-reset" data-layout-copy="reset">
+                            Reset current plan
+                        </button>
+                    </div>
+                    <dl class="layout-metrics">
+                        <div>
+                            <dt data-layout-copy="placed">Placed / required FFUs</dt>
+                            <dd id="layoutCount"></dd>
+                        </div>
+                        <div>
+                            <dt data-layout-copy="available">Available cells</dt>
+                            <dd id="layoutCapacity"></dd>
+                        </div>
+                        <div>
+                            <dt data-layout-copy="grid">Ceiling grid</dt>
+                            <dd id="layoutSize"></dd>
+                        </div>
+                    </dl>
+                    <p id="layoutSummary" class="layout-status" role="status"></p>
+                    <p id="layoutHelp" class="layout-help" data-layout-copy="hints"></p>
+                    <div class="layout-drawing-frame">
+                        <svg id="layoutDrawing" role="group" aria-describedby="layoutHelp"></svg>
+                    </div>
+                    <ul class="layout-legend">
+                        <li><span class="swatch-ffu"></span><span data-layout-copy="occupied">FFU</span></li>
+                        <li><span class="swatch-empty"></span><span data-layout-copy="empty">Empty cell</span></li>
+                        <li><span class="swatch-corridor"></span><span data-layout-copy="corridor">Reserved duct corridor</span></li>
+                    </ul>
+                    <p class="layout-help" data-layout-copy="rule"></p>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- System Footer -->
+        <footer class="footer">
+            <p>
+                CLEANROOM LAYOUT & ENERGY
+                DECISION SUPPORT SYSTEM
+            </p>
+
+            <span>Academic Project · 2026</span>
+        </footer>
+
+    </main>
+
+</body>
+</html>

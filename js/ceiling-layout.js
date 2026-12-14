@@ -145,9 +145,28 @@ export function setupCeilingLayout(section) {
         const xOffset = (length - columns * pitch) / 2;
         const yOffset = (width - rows * pitch) / 2;
         const pad = pitch * 0.12;
-        drawing.setAttribute("viewBox", `${-pad} ${-pad} ${length + 2 * pad} ${width + 2 * pad}`);
+        const font = Math.min(length, width) * 0.036;
+        const margin = Math.max(pad, font * 2.5);
+        drawing.setAttribute("viewBox", `${-margin} ${-margin} ${length + 2 * margin} ${width + 2 * margin}`);
         drawing.setAttribute("aria-label", t.plan);
-        drawing.append(svgElement("rect", { width: length, height: width, class: "layout-room" }));
+        const defs = svgElement("defs", {});
+        for (const [id, from, to] of [["layout-room-tone", "#1c3643", "#12242e"], ["layout-ffu-tone", "#9de6d9", "#39998f"], ["layout-corridor-tone", "#624c38", "#3e332c"]]) {
+            const gradient = svgElement("linearGradient", {id, x1:"0%", y1:"0%", x2:"0%", y2:"100%"});
+            gradient.append(svgElement("stop", {offset:"0%", "stop-color":from}), svgElement("stop", {offset:"100%", "stop-color":to}));
+            defs.append(gradient);
+        }
+        drawing.append(defs, svgElement("rect", { width: length, height: width, class: "layout-room" }));
+        const dimension = (x1,y1,x2,y2,vertical,value) => {
+            const cls = "layout-dimension";
+            drawing.append(svgElement("line", {x1,y1,x2,y2,class:cls}));
+            const tick=font*.23;
+            for(const [x,y] of [[x1,y1],[x2,y2]]) drawing.append(svgElement("line", {x1:x-(vertical?tick:0),y1:y-(vertical?0:tick),x2:x+(vertical?tick:0),y2:y+(vertical?0:tick),class:cls}));
+            const x=(x1+x2)/2-(vertical?font*.45:0),y=(y1+y2)/2-(vertical?0:font*.38);
+            const text=svgElement("text", {x,y,"font-size":font,"text-anchor":"middle",class:"layout-dimension-text",...(vertical?{transform:`rotate(-90 ${x} ${y})`}:{})});
+            text.textContent=`${Number(value.toFixed(2))} m`; drawing.append(text);
+        };
+        dimension(0,-font*.95,length,-font*.95,false,length);
+        dimension(-font*.95,0,-font*.95,width,true,width);
 
         if (option.value === "b") {
             drawing.append(svgElement("rect", { y: yOffset + corridorStart * pitch,
@@ -165,7 +184,7 @@ export function setupCeilingLayout(section) {
                 svgElement("rect", { width: pitch, height: pitch, class: "layout-cell" }),
                 svgElement("rect", { x: (pitch - layout.ffuLength) / 2,
                     y: (pitch - layout.ffuWidth) / 2, width: layout.ffuLength,
-                    height: layout.ffuWidth, class: "layout-ffu" })
+                    height: layout.ffuWidth, rx: Math.min(layout.ffuWidth, layout.ffuLength)*0.07, class: "layout-ffu" })
             );
             buttons.set(id, g);
             updateCell(id);

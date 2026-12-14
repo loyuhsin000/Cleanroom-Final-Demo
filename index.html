@@ -116,7 +116,7 @@
 
                     <div class="form-group">
                         <label for="roomHeight">
-                            Room Height (m)
+                            Clear Room Height (m)
                         </label>
 
                         <input
@@ -125,6 +125,15 @@
                             min="0"
                             step="0.1"
                             value="4">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="floorToFloor">Floor-to-Floor Height (m)</label>
+                        <input type="number" id="floorToFloor" min="0.01" step="any" value="8">
+                    </div>
+                    <div class="form-group">
+                        <label for="raisedFloor">Raised Floor Height (m)</label>
+                        <input type="number" id="raisedFloor" min="0" step="any" value="0.9">
                     </div>
 
                     <div class="form-group">
@@ -141,7 +150,70 @@
                     </div>
 
                 </div>
-
+                <div class="fab-section">
+                    <h4 data-fab-copy="structure">Structural Configuration · Steel Truss</h4>
+                    <p class="fab-note" data-fab-copy="assumptions">FAB-level schematic with perimeter supports. Member sizes, spacing and deck thickness are editable modeling assumptions, not structural design values.</p>
+                    <div class="input-grid">
+                    <div class="form-group">
+                        <label for="spanDirection" data-fab-copy="direction">Truss Span Direction</label>
+                        <select id="spanDirection"><option value="short" data-fab-copy="short">Short Direction</option><option value="long" data-fab-copy="long">Long Direction</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="deckThickness" data-fab-copy="deckThickness">Upper Deck Thickness (m)</label>
+                        <input type="number" id="deckThickness" min="0" step="any" value="0.15">
+                    </div>
+                    <div class="form-group">
+                        <label for="trussSpacing" data-fab-copy="trussSpacing">Target Truss Spacing (m)</label>
+                        <input type="number" id="trussSpacing" min="0.01" step="any" value="8">
+                    </div>
+                    <div class="form-group">
+                        <label for="trussDepth" data-fab-copy="trussDepth">Truss Overall Depth (m)</label>
+                        <input type="number" id="trussDepth" min="0.01" step="any" value="1.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="chordWidth" data-fab-copy="chordWidth">Chord Envelope Width (m)</label>
+                        <input type="number" id="chordWidth" min="0.01" step="any" value="0.30">
+                    </div>
+                    <div class="form-group">
+                        <label for="chordHeight" data-fab-copy="chordHeight">Chord Envelope Height (m)</label>
+                        <input type="number" id="chordHeight" min="0.01" step="any" value="0.30">
+                    </div>
+                    <div class="form-group">
+                        <label for="webSize" data-fab-copy="webSize">Web Member Envelope Size (m)</label>
+                        <input type="number" id="webSize" min="0.01" step="any" value="0.20">
+                    </div>
+                    <div class="form-group">
+                        <label for="panelLength" data-fab-copy="panelLength">Target Panel Length (m)</label>
+                        <input type="number" id="panelLength" min="0.01" step="any" value="2.5">
+                    </div>
+                    </div>
+                </div>
+                <div class="fab-section">
+                    <div class="fab-results-grid">
+                        <div class="fab-results-metrics">
+                            <h4 data-fab-copy="geometry">Calculated Geometry</h4>
+                            <div class="fab-metrics">
+                                <div class="fab-metric"><span data-fab-copy="area">Room Area</span><strong id="fab-area">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="volume">Clear Room Volume</span><strong id="fab-volume">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="overhead">Services & Structure Zone</span><strong id="fab-overhead">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="belowDeck">Clearance Below Deck</span><strong id="fab-belowDeck">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="belowTruss">Clearance Below Truss</span><strong id="fab-belowTruss">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="span">Truss Span</span><strong id="fab-span">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="spacing">Actual Truss Spacing</span><strong id="fab-spacing">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="count">Truss Count</span><strong id="fab-count">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="panels">Panels per Truss</span><strong id="fab-panels">—</strong></div>
+                                <div class="fab-metric"><span data-fab-copy="actualPanel">Actual Panel Length</span><strong id="fab-actualPanel">—</strong></div>
+                            </div>
+                            <p id="fabStatus" class="fab-status" role="status" aria-live="polite"></p>
+                        </div>
+                        <div id="fabPreview" class="fab-preview">
+                            <div class="fab-plan-figure"><h5 data-fab-copy="plan">Truss Plan · Schematic</h5><svg id="fabPlan" viewBox="0 0 360 250" role="img" aria-labelledby="fabPlanTitle"></svg></div>
+                            <div class="fab-section-figure"><h5 data-fab-copy="section">Vertical Section · Schematic</h5><svg id="fabSection" viewBox="0 0 360 250" role="img" aria-labelledby="fabSectionTitle"></svg></div>
+                        </div>
+                    </div>
+                    <p class="fab-note" data-fab-copy="reference">Reference: 2019 high-tech semiconductor fab structural design article, 46(6), pp. 30–31 (DOI in README). Typical cited truss span: 25–50 m. No structural, vibration or load verification is performed.</p>
+                    <button type="button" id="fabReset" class="fab-reset" data-fab-copy="reset">Reset Geometry Defaults</button>
+                </div>
             </div>
         </section>
 

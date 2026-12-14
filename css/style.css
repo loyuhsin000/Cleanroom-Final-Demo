@@ -920,3 +920,95 @@ select:focus-visible {
 .swatch-ffu { background: #67dfc2; }
 .swatch-empty { background: #142833; }
 .swatch-corridor { background: #874925; }
+
+/* STEP 01 — FAB geometry and structural configuration */
+.fab-section { margin-top: 25px; padding-top: 22px; border-top: 1px solid var(--border-color); }
+.fab-section h4 { color: var(--accent); font-size: 14px; margin-bottom: 12px; }
+.fab-note { color: var(--text-secondary); font-size: 12px; margin: 8px 0 16px; }
+.fab-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fab-metric { padding: 13px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary); min-width: 0; }
+.fab-metric span { display: block; color: var(--text-secondary); font-size: 11px; }
+.fab-metric strong { display: block; color: var(--accent); font-size: 19px; overflow-wrap: anywhere; }
+.fab-status { margin: 14px 0; color: var(--success); font-size: 13px; }
+.fab-status[data-state="warning"] { color: var(--warning); }
+.fab-status[data-state="error"] { color: var(--danger); }
+.fab-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.fab-preview[hidden] { display: none; }
+.fab-preview > div { min-width: 0; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); padding: 12px; }
+.fab-preview h5 { color: var(--text-secondary); font-size: 12px; }
+.fab-preview svg { width: 100%; height: auto; display: block; }
+.fab-reset { background: transparent; color: var(--accent); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 9px 14px; cursor: pointer; }
+.fab-reset:hover, .fab-reset:focus-visible { border-color: var(--accent); }
+@media (max-width: 900px) { .fab-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .fab-preview { grid-template-columns: 1fr; } .fab-metric strong { font-size: 16px; } }
+
+/* STEP 01-2 — Style B-Dark | scientific figure visual system */
+:root {
+    --figure-bg: #101c25;
+    --figure-line: #7693a3;
+    --figure-text: #d8e7ed;
+    --figure-muted: #9cb2bf;
+    --figure-steel: #9eb7c8;
+    --figure-teal: #76d8c8;
+    --figure-amber: #e3b77e;
+    --figure-clash: #f08080;
+}
+.fab-preview { gap: 16px; }
+.fab-preview > div { background: var(--figure-bg); border-color: #304650; padding: 14px; }
+.fab-preview h5 { color: var(--figure-text); font-weight: 600; letter-spacing: .025em; font-size: 13px; margin: 0 0 8px; }
+.fab-preview svg { font-family: inherit; }
+.layout-drawing-frame { background: var(--figure-bg); border-color: #304650; padding: 12px; }
+.layout-room { fill: url(#layout-room-tone); stroke: var(--figure-line); }
+.layout-cell { stroke: #55717e; stroke-opacity: .52; stroke-width: .65; }
+.layout-corridor { fill: url(#layout-corridor-tone); stroke: var(--figure-amber); stroke-opacity: .9; }
+.layout-ffu { fill: url(#layout-ffu-tone); stroke: #a9e6db; stroke-width: .65; vector-effect: non-scaling-stroke; }
+.layout-dimension { stroke: var(--figure-muted); stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
+.layout-dimension-text { fill: var(--figure-muted); font-family: inherit; pointer-events: none; }
+.swatch-ffu { background: linear-gradient(#9de6d9, #39998f); }
+.swatch-empty { background: #1c3643; }
+.swatch-corridor { background: #624c38; }
+@media (max-width: 760px) { .fab-preview { grid-template-columns: 1fr; } }
+
+/* STEP 01-3 — Parametric FAB section; preserve readable labels on small screens. */
+.fab-preview:has(#fabSection) { grid-template-columns: minmax(0, 1fr); }
+.fab-preview #fabPlan { max-width: 660px; margin-inline: auto; }
+.fab-preview #fabSection { max-width: 1100px; margin-inline: auto; border-radius: 6px; }
+
+@media (max-width: 700px) {
+    .fab-preview > div:has(#fabSection) { overflow-x: auto; }
+    .fab-preview #fabSection { min-width: 640px; }
+}
+
+
+/* STEP 01-4 — Calculated geometry beside the truss plan; section remains full width. */
+.fab-results-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+}
+.fab-results-metrics { min-width: 0; }
+.fab-results-metrics .fab-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fab-results-grid > .fab-preview { display: contents; }
+.fab-results-grid > .fab-preview[hidden] { display: none; }
+.fab-results-grid:has(> .fab-preview[hidden]) > .fab-results-metrics { grid-column: 1 / -1; }
+.fab-results-grid .fab-plan-figure {
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+.fab-results-grid #fabPlan { margin-block: auto; }
+.fab-results-grid .fab-section-figure { grid-column: 1 / -1; min-width: 0; }
+.fab-results-metrics .fab-status { margin-bottom: 0; }
+@media (max-width: 900px) {
+    .fab-results-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 360px) {
+    .fab-results-metrics .fab-metrics { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* STEP 01-5 — enlarge truss plan within its existing responsive card. */
+.fab-results-grid #fabPlan { width: 100%; max-width: 760px; height: auto; }

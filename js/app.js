@@ -18,8 +18,10 @@
 
 import { getEquipment } from "./api.js";
 import { setupCeilingLayout } from "./ceiling-layout.js";
+import { setupFABGeometry } from "./fab-geometry.js";
 
 const ceilingLayout = setupCeilingLayout(document.getElementById("ceilingLayout"));
+const fabGeometry = setupFABGeometry(document.getElementById("workspace"), () => clearCalculationAndRefresh());
 
 
 /* =========================================
@@ -83,7 +85,7 @@ const translations = {
 
         roomLength: "Room Length (m)",
         roomWidth: "Room Width (m)",
-        roomHeight: "Room Height (m)",
+        roomHeight: "Clear Room Height (m)",
         targetACH: "Target Air Changes (ACH)",
         manufacturer: "Manufacturer",
         model: "FFU Model",
@@ -98,7 +100,7 @@ const translations = {
         calculationStatus: "Calculation Status",
         initialMessage: "Load the FFU database, select an FFU model, and enter valid room parameters to begin.",
         selectModelFirst: "Select an FFU manufacturer and model to continue.",
-        invalidRoomInputs: "Enter valid room length, width, height, and target ACH values. All four values must be greater than zero.",
+        invalidRoomInputs: "Check the FAB geometry and enter a positive target ACH.",
         readyToCalculate: "Equipment and room parameters are ready. Select Calculate Performance to run the preliminary analysis.",
         parametersChanged: "Parameters have changed. Run the calculation again to update the results.",
         airflowUnavailable: "The selected FFU does not have a usable airflow value in the equipment database.",
@@ -161,7 +163,7 @@ const translations = {
 
         roomLength: "空間長度 (m)",
         roomWidth: "空間寬度 (m)",
-        roomHeight: "空間高度 (m)",
+        roomHeight: "室內淨高 (m)",
         targetACH: "目標換氣次數 (ACH)",
         manufacturer: "設備廠牌",
         model: "FFU 型號",
@@ -176,7 +178,7 @@ const translations = {
         calculationStatus: "計算狀態",
         initialMessage: "請先載入 FFU 資料庫、選擇設備型號，並輸入有效的空間參數。",
         selectModelFirst: "請先選擇 FFU 設備廠牌與型號。",
-        invalidRoomInputs: "請輸入有效的空間長度、寬度、高度及目標 ACH，四項數值都必須大於 0。",
+        invalidRoomInputs: "請確認 FAB 空間與結構設定有效，並輸入大於 0 的目標 ACH。",
         readyToCalculate: "設備與空間參數已就緒，按下「計算效能」即可進行初步分析。",
         parametersChanged: "參數已變更，請重新計算以更新結果。",
         airflowUnavailable: "資料庫中沒有此 FFU 可用的風量數值，無法進行計算。",
@@ -302,8 +304,10 @@ function getRoomParameters() {
 function hasValidRoomParameters() {
     const room = getRoomParameters();
 
-    return [room.length, room.width, room.height, room.targetACH]
-        .every(value => value !== null && value > 0);
+    return fabGeometry.getGeometry().valid &&
+        [room.length, room.width, room.height, room.targetACH]
+            .every(value => value !== null && value > 0) &&
+        Number.isFinite(room.length * room.width * room.height * room.targetACH);
 }
 
 function getEnergyParameters() {
@@ -722,6 +726,7 @@ function calculatePerformance() {
     }
 
     const room = getRoomParameters();
+    const geometry = fabGeometry.getGeometry().geometry;
     const airflow = getDesignAirflow(selectedEquipment);
     const power = getFanPowerEstimate(selectedEquipment);
 
@@ -732,7 +737,7 @@ function calculatePerformance() {
         return;
     }
 
-    const roomVolume = room.length * room.width * room.height;
+    const roomVolume = geometry.volume;
     const requiredAirflow = roomVolume * room.targetACH;
     const quantity = Math.ceil(requiredAirflow / airflow.value);
     const totalAirflow = quantity * airflow.value;
@@ -748,6 +753,7 @@ function calculatePerformance() {
 
     const needsNewLayout = lastCalculation === null;
     lastCalculation = {
+        geometry,
         roomVolume,
         requiredAirflow,
         airflow,
@@ -776,6 +782,7 @@ function calculatePerformance() {
 function applyLanguage() {
     const t = getTranslation();
     ceilingLayout.setLanguage(currentLanguage);
+    fabGeometry.setLanguage(currentLanguage);
 
     const selectedManufacturer = elements.manufacturerSelect.value;
     const selectedModelID = elements.modelSelect.value;
@@ -876,9 +883,6 @@ elements.modelSelect.addEventListener("change", event => {
 });
 
 [
-    elements.roomLength,
-    elements.roomWidth,
-    elements.roomHeight,
     elements.targetACH
 ].forEach(input => {
     input.addEventListener("input", () => {

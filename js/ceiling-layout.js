@@ -1,36 +1,37 @@
+import { planPlacement, coverageMetrics, processGeometry, selectCount, spacedCandidates, distributionMetrics } from "./placement-engine.js";
 const svgNS = "http://www.w3.org/2000/svg";
 const maxCells = 10000;
 
 const copy = {
     en: {
-        title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
-        option: "Layout option", a: "Plan A — Distributed", b: "Plan B — Reserved duct corridor",
-        reset: "Reset current plan", missing: "Calculate performance to generate the ceiling layouts.",
+        tools:"Process tools (schematic projection)", foup:"EFEM + FOUP", oht:"OHT rails", coverageNote:"Reference: 25–30% filter coverage; 60–90 ACH. Catalog filter dimensions are outer dimensions, not verified active media. Tool positions are hypothetical. Energy remains at catalog estimate, not the calculated required flow.", title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
+        generate: "Generate FFU layout",
+        reset: "Reset layout", missing: "Calculate performance to generate the ceiling layouts.",
         unsupported: "This room and FFU combination is outside the supported grid size or lacks FFU dimensions.",
         hints: "Select a cell to place or remove an FFU. Use the arrow keys to move between cells and Enter or Space to edit.",
-        placed: "Placed / required FFUs", available: "Available cells", grid: "Ceiling grid",
-        occupied: "FFU", empty: "Empty cell", corridor: "Reserved duct corridor",
+        placed: "Placed / required FFUs", available: "Spaced capacity", grid: "Ceiling grid",
+        occupied: "FFU", empty: "Solid ceiling panel", corridor: "Reserved duct corridor",
         plan: "Ceiling plan", cell: "Row {row}, column {column}",
         compact: "There is no room for this corridor and FFU layout together.",
-        shortage: "This plan has fewer available cells than the required FFU count.",
+        shortage: "The layout has fewer available cells than the required FFU count.",
         below: "Below the required FFU count.", above: "Above the required FFU count.",
         matched: "The layout matches the required FFU count.",
-        rule: "Plan B reserves two central rows along the room length. Layouts show equipment footprints and candidate positions."
+        rule: "Ceiling rows are ranked by distance to hypothetical aisle centerlines. Leave one empty cell between FFUs and one empty row between occupied rows. Complete the final row, even if the minimum count is exceeded; reassess ACH and coverage. If spacing limits capacity, report the shortfall. Rectangular modules are estimated from casing dimensions; verify actual grid specifications. Tool positions are schematic; this is not CFD."
     },
     zh: {
-        title: "2D 天花板配置", schematic: "初步配置",
-        option: "配置方案", a: "方案 A — 分散配置", b: "方案 B — 預留風管走廊",
-        reset: "重設目前方案", missing: "請先完成效能計算，再生成天花板配置。",
+        tools:"製程機台（示意投影）", foup:"EFEM + FOUP", oht:"OHT 軌道", coverageNote:"課程參考：濾網覆蓋率 25–30%、60–90 ACH。型錄濾網尺寸為外框，非已驗證有效面積；機台位置為假設配置。耗能仍按型錄估算，非所需風量工況。", title: "2D 天花板配置", schematic: "初步配置",
+        generate: "自動生成 FFU 配置",
+        reset: "重設配置", missing: "請先完成效能計算，再生成天花板配置。",
         unsupported: "空間與 FFU 的組合超出格網支援範圍，或資料庫缺少 FFU 尺寸。",
         hints: "點選格位以新增或移除 FFU。可用方向鍵切換格位，再用 Enter 或空白鍵修改。",
-        placed: "已配置／需求 FFU 台數", available: "可用格位", grid: "天花板格網",
-        occupied: "FFU", empty: "空格", corridor: "風管預留走廊",
+        placed: "已配置／需求 FFU 台數", available: "間隔配置容量", grid: "天花板格網",
+        occupied: "FFU", empty: "封閉天花板", corridor: "風管預留走廊",
         plan: "天花板平面", cell: "第 {row} 列、第 {column} 欄",
         compact: "目前空間無法同時容納預留走廊與 FFU 配置。",
-        shortage: "此方案的可用格位少於需求台數。",
+        shortage: "此配置的可用格位少於需求台數。",
         below: "目前配置少於需求台數。", above: "目前配置超過需求台數。",
         matched: "配置台數符合需求。",
-        rule: "方案 B 沿房間長向預留中央兩列。配置圖顯示設備外形及候選位置。"
+        rule: "依示意操作走道中心線距離排序天花板列。同列 FFU 間保留一格，配置列之間保留一整列；末列完整填滿，即使超過最低需求台數；重新評估 ACH 與覆蓋率。若間隔限制容量，顯示不足警告。矩形模矩依外框推估，須核對實際骨架。機台位置為示意，非 CFD。"
     }
 };
 
@@ -42,51 +43,45 @@ function svgElement(tag, attributes) {
     return element;
 }
 
-export function createLayout({ length, width }, equipment, required) {
+export function createLayout({ length, width, height, targetACH }, equipment, required, designAirflow = null) {
     const ffuLength = Number(equipment.length_mm) / 1000;
     const ffuWidth = Number(equipment.width_mm) / 1000;
-    const pitch = Math.max(1.25, Math.ceil(Math.max(ffuLength, ffuWidth) * 4) / 4);
-    const columns = Math.floor(length / pitch);
-    const rows = Math.floor(width / pitch);
+    const modulePitch = d => Math.ceil((d + 0.025) / 0.05 - 1e-9) * 0.05;
+    const pitchX = modulePitch(ffuLength), pitchY = modulePitch(ffuWidth);
+    const columns = Math.floor(length / pitchX + 1e-9);
+    const rows = Math.floor(width / pitchY + 1e-9);
 
     if (!(ffuLength > 0 && ffuWidth > 0 && columns > 0 && rows > 0) ||
         columns * rows > maxCells || !Number.isSafeInteger(required) || required < 1) {
         return null;
     }
 
-    const corridorStart = Math.floor((rows - 2) / 2);
-    const corridorRows = rows > 2 ? 2 : 0;
-    const plans = Object.fromEntries(["a", "b"].map(key => {
-        const allowed = new Set();
-        const rowIndexes = [];
-        for (let row = 0; row < rows; row++) {
-            const reserved = key === "b" && row >= corridorStart && row < corridorStart + corridorRows;
-            if (reserved) continue;
-            rowIndexes.push(row);
-            for (let column = 0; column < columns; column++) {
-                allowed.add(row * columns + column);
-            }
-        }
-        const count = Math.min(required, allowed.size);
-        const initial = new Set();
-        rowIndexes.forEach((row, index) => {
-            const units = Math.round((index + 1) * count / rowIndexes.length) -
-                Math.round(index * count / rowIndexes.length);
-            for (let i = 0; i < units; i++) {
-                const offset = index % 2 === 0 ? 0.35 : 0.65;
-                const column = Math.floor((i + offset) * columns / units);
-                initial.add(row * columns + column);
-            }
-        });
-        return [key, { allowed, initial, placed: new Set(initial) }];
+    const process = processGeometry(length,width);
+    const plans = Object.fromEntries(["single"].map(key => {
+        const allowed = new Set(Array.from({length:columns*rows},(_,i)=>i));
+        const opts={pitchY,yOffset:(width-rows*pitchY)/2,width,bands:process.aisleBands};
+        const spacedCapacity=spacedCandidates(allowed,columns,opts).length;
+        const choice = selectCount({length,width,height,targetACH,ffuLength,ffuWidth,columns,rows,equipment,designAirflow}, required, spacedCapacity);
+        const initial = new Set(planPlacement(allowed, columns, choice.count, opts));
+        return [key, { allowed, initial, placed: new Set(initial), choice, spacedCapacity }];
     }));
-
-    return { length, width, pitch, columns, rows, ffuLength, ffuWidth,
-        corridorStart, corridorRows, required, plans };
+    return { length, width, pitchX,pitchY, columns, rows, ffuLength, ffuWidth,
+        required, plans, height, targetACH, designAirflow, equipment, process };
 }
 
-export function setupCeilingLayout(section) {
-    const option = section.querySelector("#layoutOption");
+// Snapshot uses metres; origin at room corner. No DOM or mutable Set in output.
+export function snapshotPlan(layout, key = "single") {
+    if (!layout || !layout.plans[key]) return null;
+    const {columns, rows, pitchX,pitchY, length, width, ffuLength, ffuWidth, required} = layout;
+    const plan = layout.plans[key];
+    const xOffset = (length-columns*pitchX)/2, yOffset = (width-rows*pitchY)/2;
+    const positions = [...plan.placed].sort((a,b)=>a-b).map(id=>({id:`FFU-${id}`, cellId:id, x:xOffset+(id%columns+.5)*pitchX, y:yOffset+(Math.floor(id/columns)+.5)*pitchY, length:ffuLength, width:ffuWidth}));
+    return {plan:key, required, count:plan.placed.size, capacity:plan.spacedCapacity, columns, rows, pitchX,pitchY,
+        autoChoice:plan.choice, coverage:coverageMetrics(layout, plan.placed.size), process:layout.process, positions, distribution:distributionMetrics(length,width,positions)};
+}
+
+export function setupCeilingLayout(section, onChange = () => {}) {
+    const generate = section.querySelector("#generateLayout");
     const reset = section.querySelector("#resetLayout");
     const workspace = section.querySelector("#layoutWorkspace");
     const message = section.querySelector("#layoutMessage");
@@ -100,7 +95,7 @@ export function setupCeilingLayout(section) {
 
     function updateCell(id) {
         const g = buttons.get(id);
-        const placed = layout.plans[option.value].placed.has(id);
+        const placed = layout.plans["single"].placed.has(id);
         const t = copy[language];
         const row = Math.floor(id / layout.columns) + 1;
         const column = id % layout.columns + 1;
@@ -111,17 +106,53 @@ export function setupCeilingLayout(section) {
 
     function updateSummary() {
         const t = copy[language];
-        const { placed, allowed } = layout.plans[option.value];
+        const { placed, spacedCapacity } = layout.plans["single"];
         const number = new Intl.NumberFormat(language === "zh" ? "zh-TW" : "en");
         section.querySelector("#layoutCount").textContent =
             `${number.format(placed.size)} / ${number.format(layout.required)}`;
-        section.querySelector("#layoutCapacity").textContent = number.format(allowed.size);
+        section.querySelector("#layoutCapacity").textContent = number.format(spacedCapacity);
         section.querySelector("#layoutSize").textContent =
-            `${layout.columns} × ${layout.rows} · ${layout.pitch} m`;
-        const status = allowed.size < layout.required ? "shortage" :
+            `${layout.columns} × ${layout.rows} · ${layout.pitchX.toFixed(2)} × ${layout.pitchY.toFixed(2)} m`;
+        const status = spacedCapacity < layout.required ? "shortage" :
             placed.size < layout.required ? "below" : placed.size > layout.required ? "above" : "matched";
         summary.textContent = t[status];
         summary.dataset.status = status;
+        const snap = snapshotPlan(layout, "single");
+        const m = snap.coverage, zh = language === "zh";
+        const effective=m.coverageBasis==="effective";
+        const tr = (a,b) => zh ? b : a;
+        const fmt = (v,unit="") => v == null ? "—" : `${v.toFixed(2)}${unit}`;
+        section.querySelector("#coverageMetrics").innerHTML = [
+          [tr("Grid occupancy","格位占用率"),fmt(m.occupancy,"%")],
+          [tr("FFU casing coverage","設備外框覆蓋率"),fmt(m.casing,"%")],
+          [effective?tr("Effective filter area (user)","有效出風總面積（自訂）"):tr("Filter outer area","濾網外框總面積"),fmt(m.filterTotal," m²")],
+          [effective?tr("Effective coverage (user)","有效面積覆蓋率（自訂）"):tr("Filter outer coverage (proxy)","濾網外框覆蓋率（代理值）"),fmt(m.filterCoverage,"%")],
+          [tr("Required flow / unit at current count","目前台數所需單台風量"),fmt(m.requiredUnitFlow," m³/h")],
+          [effective?tr("Required face velocity (user area)","所需面風速（自訂面積）"):tr("Required face velocity (outer-area proxy)","所需面風速（外框代理值）"),fmt(m.requiredVelocity," m/s")],
+          [tr("Nominal ACH at catalog estimate","型錄估算 ACH"),fmt(m.nominalACH)],
+          [tr("Catalog airflow / unit","型錄單台風量範圍"),m.flowMin == null ? "—" : `${m.flowMin}–${m.flowMax} m³/h`]
+        ].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+        const statusEl=section.querySelector("#coverageStatus");
+        const range=m.filterCoverage==null?tr("Filter area unavailable; coverage cannot be assessed.","缺少濾網面積，無法評估覆蓋率。"):
+          m.filterCoverage<25?tr("Below 25% reference (outer-area proxy).","低於 25% 參考值（外框代理值）。"):m.filterCoverage>30?tr("Above 30% reference (outer-area proxy).","高於 30% 參考值（外框代理值）。"):tr("Within 25–30% reference (outer-area proxy only).","位於 25–30% 參考範圍（僅外框代理值）。");
+        const flow=m.requiredUnitFlow==null||m.flowMin==null?tr("Operating point unverified.","運轉點未確認。") : m.requiredUnitFlow>=m.flowMin-1e-8&&m.requiredUnitFlow<=m.flowMax+1e-8?tr("Required unit flow falls inside catalog range; power at that point is unverified.","所需單台風量位於型錄範圍，該工況功率未確認。"):tr("Required unit flow outside catalog range; change count/model or target.","所需單台風量超出型錄範圍，請調整台數、型號或目標。");
+        const rowNote=snap.count>snap.autoChoice.count?tr(` Full-row layout adds ${snap.count-snap.autoChoice.count} units above the automatic target; current metrics govern.`,` 完整列配置比自動目標多 ${snap.count-snap.autoChoice.count} 台；以目前配置數據為準。`):"";
+        const coverageCapacity = m.filterTotal != null && snap.count > 0 ? m.filterTotal / snap.count * snap.capacity / (layout.length * layout.width) * 100 : null;
+        const spacingNote=coverageCapacity!=null && coverageCapacity<25?tr(` Spaced capacity limits maximum filter outer coverage to ${coverageCapacity.toFixed(2)}%; select another model or revise the design.`,` 間隔配置容量限制濾網外框覆蓋率最高為 ${coverageCapacity.toFixed(2)}%；請改選型號或調整設計。`):"";
+        statusEl.textContent=(snap.autoChoice.mode==="joint"?tr("Minimum automatic count selected to satisfy both reference ranges before full-row rounding. ","完整列進位前的最低自動台數符合兩項參考範圍。 "):tr("No jointly feasible nominal count (or missing data); using airflow-based fallback. ","無同時符合條件的名目台數（或資料不足），改採風量需求台數。 "))+range+" "+flow+rowNote+spacingNote+" "+(layout.targetACH>=60&&layout.targetACH<=90?"":tr("Target outside 60–90 ACH reference.","目標超出 60–90 ACH 參考範圍。"));
+        if(effective) statusEl.textContent=statusEl.textContent.replaceAll("outer-area proxy only","user-entered effective area").replaceAll("outer-area proxy","user-entered effective area").replaceAll("filter outer coverage","effective coverage").replaceAll("僅外框代理值","自訂有效面積").replaceAll("外框代理值","自訂有效面積").replaceAll("濾網外框覆蓋率","有效面積覆蓋率");
+        statusEl.dataset.state=m.filterCoverage==null?"neutral":m.filterCoverage>=25&&m.filterCoverage<=30&&m.requiredUnitFlow>=m.flowMin&&m.requiredUnitFlow<=m.flowMax&&m.nominalACH>=layout.targetACH&&m.nominalACH<=90&&layout.targetACH>=60&&layout.targetACH<=90?"ok":"warning";
+        const d=snap.distribution;
+        section.querySelector("#distributionTitle").textContent=tr("Geometric distribution assessment","幾何配置分布評估");
+        section.querySelector("#distributionMetrics").innerHTML=[
+          [tr("Mean nearest FFU distance","平均最近 FFU 距離"),fmt(d.mean," m")],
+          [tr("95th percentile distance","第 95 百分位距離"),fmt(d.p95," m")],
+          [tr("Maximum sampled distance","最大取樣距離"),fmt(d.max," m")],
+          [tr("Sample points","取樣點數"),String(d.samples)],
+          [tr("Occupied rows","已配置列數"),String(new Set(snap.positions.map(p=>Math.floor(p.cellId/snap.columns))).size)]
+        ].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+        section.querySelector("#distributionNote").textContent=tr("Distances from uniformly spaced room sample centers to the nearest FFU center in plan. Sampling spacing at most 0.5 m unless capped at 10,000 points; not airflow velocity, CFD, or cleanliness verification. Maximum is sampled, not an exact continuous maximum.","以室內均勻取樣點至最近 FFU 平面中心的距離評估。取樣間距原則上不超過 0.5 m，最多 10,000 點；非風速、CFD 或潔淨度驗證。最大值僅為取樣結果。");
+        onChange(snap);
     }
 
     function render() {
@@ -138,13 +169,11 @@ export function setupCeilingLayout(section) {
             return;
         }
 
-        const { length, width, pitch, columns, rows, corridorStart, corridorRows, plans } = layout;
-        option.options[1].disabled = corridorRows === 0;
-        option.options[1].textContent = corridorRows ? t.b : `${t.b} · ${t.compact}`;
-        const plan = plans[option.value];
-        const xOffset = (length - columns * pitch) / 2;
-        const yOffset = (width - rows * pitch) / 2;
-        const pad = pitch * 0.12;
+        const { length, width, pitchX,pitchY, columns, rows, plans } = layout;
+        const plan = plans["single"];
+        const xOffset = (length - columns * pitchX) / 2;
+        const yOffset = (width - rows * pitchY) / 2;
+        const pad = Math.min(pitchX,pitchY) * 0.12;
         const font = Math.min(length, width) * 0.036;
         const margin = Math.max(pad, font * 2.5);
         drawing.setAttribute("viewBox", `${-margin} ${-margin} ${length + 2 * margin} ${width + 2 * margin}`);
@@ -168,22 +197,18 @@ export function setupCeilingLayout(section) {
         dimension(0,-font*.95,length,-font*.95,false,length);
         dimension(-font*.95,0,-font*.95,width,true,width);
 
-        if (option.value === "b") {
-            drawing.append(svgElement("rect", { y: yOffset + corridorStart * pitch,
-                width: length, height: corridorRows * pitch, class: "layout-corridor" }));
-        }
 
         if (!plan.allowed.has(focusIndex)) focusIndex = plan.allowed.values().next().value;
         const fragment = document.createDocumentFragment();
         for (const id of plan.allowed) {
-            const x = xOffset + (id % columns) * pitch;
-            const y = yOffset + Math.floor(id / columns) * pitch;
+            const x = xOffset + (id % columns) * pitchX;
+            const y = yOffset + Math.floor(id / columns) * pitchY;
             const g = svgElement("g", { transform: `translate(${x} ${y})`,
                 role: "button", tabindex: id === focusIndex ? 0 : -1, "data-cell": id });
             g.append(
-                svgElement("rect", { width: pitch, height: pitch, class: "layout-cell" }),
-                svgElement("rect", { x: (pitch - layout.ffuLength) / 2,
-                    y: (pitch - layout.ffuWidth) / 2, width: layout.ffuLength,
+                svgElement("rect", { width: pitchX, height: pitchY, class: "layout-cell" }),
+                svgElement("rect", { x: (pitchX - layout.ffuLength) / 2,
+                    y: (pitchY - layout.ffuWidth) / 2, width: layout.ffuLength,
                     height: layout.ffuWidth, rx: Math.min(layout.ffuWidth, layout.ffuLength)*0.07, class: "layout-ffu" })
             );
             buttons.set(id, g);
@@ -191,6 +216,13 @@ export function setupCeilingLayout(section) {
             fragment.append(g);
         }
         drawing.append(fragment);
+        const show = id => section.querySelector(`#${id}`).checked;
+        const overlay = svgElement("g", {"pointer-events":"none"});
+        const rect = (r,fill,stroke) => overlay.append(svgElement("rect",{x:r.x,y:r.y,width:r.length,height:r.width,fill,stroke,"stroke-width":.8,"vector-effect":"non-scaling-stroke",rx:.07}));
+        for(const item of layout.process.tools) {
+            if(show("showTools")) rect(item,"#8ca4b022","#849ba688");
+        }
+        drawing.append(overlay);
         updateSummary();
     }
 
@@ -203,9 +235,17 @@ export function setupCeilingLayout(section) {
     }
 
     function toggleCell(id) {
-        const { placed } = layout.plans[option.value];
+        const { placed } = layout.plans["single"];
         if (placed.has(id)) placed.delete(id);
-        else placed.add(id);
+        else {
+            const row=Math.floor(id/layout.columns), col=id%layout.columns;
+            if([...placed].some(other=>{const r=Math.floor(other/layout.columns);return Math.abs(r-row)===1 || (r===row && Math.abs(other%layout.columns-col)===1);})) {
+                summary.textContent=language==="zh"?"請保留一格及一整列的 FFU 間隔。":"Keep one empty cell and one empty row between FFUs.";
+                summary.dataset.status="shortage";
+                return;
+            }
+            placed.add(id);
+        }
         updateCell(id);
         updateSummary();
     }
@@ -243,19 +283,24 @@ export function setupCeilingLayout(section) {
         }
     });
 
-    option.addEventListener("change", render);
+    for(const id of ["showTools"]) section.querySelector(`#${id}`).addEventListener("change",render);
+    generate.addEventListener("click", () => {
+        const plan = layout.plans.single;
+        plan.placed = new Set(plan.initial);
+        render();
+    });
     reset.addEventListener("click", () => {
-        const plan = layout.plans[option.value];
+        const plan = layout.plans["single"];
         plan.placed = new Set(plan.initial);
         render();
     });
     render();
 
     return {
-        update(room, equipment, required) {
+        getSnapshot(key = "single") { return snapshotPlan(layout, key); },
+        update(room, equipment, required, designAirflow) {
             hasCalculation = Boolean(room);
-            layout = hasCalculation ? createLayout(room, equipment, required) : null;
-            option.value = "a";
+            layout = hasCalculation ? createLayout(room, equipment, required, designAirflow) : null;
             focusIndex = null;
             render();
         },

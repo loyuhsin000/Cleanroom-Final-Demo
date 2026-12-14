@@ -68,6 +68,9 @@
         </section>
 
 
+        <nav id="pageNav" class="page-nav" aria-label="Design stages"></nav>
+        <div id="navigationStatus" role="status" class="fab-note"></div>
+        <div id="page1" class="design-page">
         <!-- Room Configuration -->
         <section class="dashboard-section" id="workspace">
 
@@ -124,12 +127,12 @@
                             id="roomHeight"
                             min="0"
                             step="0.1"
-                            value="4">
+                            value="4.5">
                     </div>
 
                     <div class="form-group">
                         <label for="floorToFloor">Floor-to-Floor Height (m)</label>
-                        <input type="number" id="floorToFloor" min="0.01" step="any" value="8">
+                        <input type="number" id="floorToFloor" min="0.01" step="any" value="10">
                     </div>
                     <div class="form-group">
                         <label for="raisedFloor">Raised Floor Height (m)</label>
@@ -146,7 +149,7 @@
                             id="targetACH"
                             min="0"
                             step="1"
-                            value="25">
+                            value="75">
                     </div>
 
                 </div>
@@ -208,9 +211,11 @@
                         </div>
                         <div id="fabPreview" class="fab-preview">
                             <div class="fab-plan-figure"><h5 data-fab-copy="plan">Truss Plan · Schematic</h5><svg id="fabPlan" viewBox="0 0 360 250" role="img" aria-labelledby="fabPlanTitle"></svg></div>
+                            <div class="fab-section-figure fab-system-figure"><h5 data-fab-copy="overview">FAB HVAC System Overview</h5><svg id="fabOverview" role="img" aria-labelledby="fabOverviewTitle"></svg></div>
                             <div class="fab-section-figure"><h5 data-fab-copy="section">Vertical Section · Schematic</h5><svg id="fabSection" viewBox="0 0 360 250" role="img" aria-labelledby="fabSectionTitle"></svg></div>
                         </div>
                     </div>
+                    <p class="fab-note" data-fab-copy="courseBasis">Course design context: modern Class 100 ballroom.</p>
                     <p class="fab-note" data-fab-copy="reference">Reference: 2019 high-tech semiconductor fab structural design article, 46(6), pp. 30–31 (DOI in README). Typical cited truss span: 25–50 m. No structural, vibration or load verification is performed.</p>
                     <button type="button" id="fabReset" class="fab-reset" data-fab-copy="reset">Reset Geometry Defaults</button>
                 </div>
@@ -274,91 +279,7 @@
         </section>
 
 
-        <!-- Engineering Results -->
-        <section class="dashboard-section" id="results">
-
-            <div class="section-heading">
-                <div>
-                    <span class="section-number">03</span>
-                    <h3 id="resultsSectionTitle">
-                        Engineering Analysis
-                    </h3>
-                </div>
-
-                <span class="section-description">
-                    PERFORMANCE RESULTS
-                </span>
-            </div>
-
-            <div class="results-grid">
-
-                <article class="result-card">
-                    <span>Required FFU Quantity</span>
-                    <strong id="resultFFU">--</strong>
-                    <small>Units</small>
-                </article>
-
-                <article class="result-card">
-                    <span>Total Airflow</span>
-                    <strong id="resultAirflow">--</strong>
-                    <small>m³/h</small>
-                </article>
-
-                <article class="result-card">
-                    <span>Actual ACH</span>
-                    <strong id="resultACH">--</strong>
-                    <small>ACH</small>
-                </article>
-
-                <article class="result-card">
-                    <span>Fan Power</span>
-                    <strong id="resultPower">--</strong>
-                    <small>kW</small>
-                </article>
-
-            </div>
-
-            <div class="panel calculation-panel">
-
-                <h4>Calculation Status</h4>
-
-                <p id="calculationMessage">
-                    Select an FFU model and configure room parameters
-                    to begin engineering calculations.
-                </p>
-
-                <button
-                    type="button"
-                    id="calculateButton"
-                    class="primary-button"
-                    disabled>
-                    Calculate Performance
-                </button>
-
-            </div>
-
-        </section>
-
-
-        <!-- Energy Estimation -->
-        <section class="dashboard-section" id="energy">
-
-            <div class="section-heading">
-                <div>
-                    <span class="section-number">04</span>
-                    <h3 id="energySectionTitle">
-                        Energy Estimation
-                    </h3>
-                </div>
-
-                <span class="section-description">
-                    ENERGY ANALYSIS
-                </span>
-            </div>
-
-            <div class="panel energy-panel">
-
-                <div class="input-grid">
+<section class="panel custom-panel"><h3 data-ui="customTitle"></h3><p data-ui="customNote" class="fab-note"></p><div id="customList"></div><details id="customDetails"><summary data-ui="addCustom"></summary><form id="customForm"><div id="customFields" class="input-grid"></div><div class="workspace-actions"><button class="primary-button" type="submit" data-ui="saveCustom"></button><button class="layout-reset" type="button" id="cancelCustom" data-ui="cancel"></button></div></form></details><p id="customStatus" role="status"></p></section><section class="panel"><h3 data-ui="energyInputs"></h3>                <div class="input-grid">
 
                     <div class="form-group">
                         <label for="electricityRate">
@@ -389,6 +310,91 @@
 
                 </div>
 
+</section>            <div class="panel calculation-panel">
+
+                <h4>Calculation Status</h4>
+
+                <p id="calculationMessage">
+                    Select an FFU model and configure room parameters
+                    to begin engineering calculations.
+                </p>
+
+                <button
+                    type="button"
+                    id="calculateButton"
+                    class="primary-button"
+                    disabled>
+                    Calculate Performance
+                </button>
+
+            </div>
+
+</div><div id="page2" class="design-page" hidden>        <!-- Engineering Results -->
+        <section class="dashboard-section" id="results">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">03</span>
+                    <h3 id="resultsSectionTitle">
+                        Engineering Analysis
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    PERFORMANCE RESULTS
+                </span>
+            </div>
+
+            <div class="results-grid">
+
+                <article class="result-card">
+                    <span>Required FFU Quantity</span>
+                    <strong id="resultFFU">--</strong>
+                    <small>Units</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Supply at Required Count</span>
+                    <strong id="resultAirflow">--</strong>
+                    <small>m³/h</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Nominal ACH at Required Count</span>
+                    <strong id="resultACH">--</strong>
+                    <small>ACH</small>
+                </article>
+
+                <article class="result-card">
+                    <span>Power at Required Count</span>
+                    <strong id="resultPower">--</strong>
+                    <small>kW</small>
+                </article>
+
+            </div>
+
+        </section>
+
+
+        <!-- Energy Estimation -->
+        <section class="dashboard-section" id="energy">
+
+            <div class="section-heading">
+                <div>
+                    <span class="section-number">04</span>
+                    <h3 id="energySectionTitle">
+                        Energy Estimation
+                    </h3>
+                </div>
+
+                <span class="section-description">
+                    ENERGY ANALYSIS
+                </span>
+            </div>
+
+            <div class="panel energy-panel">
+
+                <p id="engineeringBasis" class="fab-note">Required-count estimate · FFU only.</p>
                 <div class="energy-results">
 
                     <div>
@@ -428,18 +434,19 @@
                 </p>
                 <div id="layoutWorkspace" hidden>
                     <div class="layout-controls">
-                        <div class="form-group">
-                            <label for="layoutOption" data-layout-copy="option">Layout option</label>
-                            <select id="layoutOption">
-                                <option value="a" data-layout-copy="a">Plan A — Distributed</option>
-                                <option value="b" data-layout-copy="b">Plan B — Reserved duct corridor</option>
-                            </select>
-                        </div>
+                        <button type="button" id="generateLayout" class="layout-reset" data-layout-copy="generate">Generate FFU layout</button>
                         <button type="button" id="resetLayout" class="layout-reset" data-layout-copy="reset">
-                            Reset current plan
+                            Reset layout
                         </button>
                     </div>
-                    <dl class="layout-metrics">
+<div class="layout-columns"><div>                    <div class="layout-drawing-frame">
+                        <svg id="layoutDrawing" role="group" aria-describedby="layoutHelp"></svg>
+                    </div>
+                    <ul class="layout-legend">
+                        <li><span class="swatch-ffu"></span><span data-layout-copy="occupied">FFU</span></li>
+                        <li><span class="swatch-empty"></span><span data-layout-copy="empty">Empty cell</span></li>
+                    </ul>
+</div><div>                    <dl class="layout-metrics">
                         <div>
                             <dt data-layout-copy="placed">Placed / required FFUs</dt>
                             <dd id="layoutCount"></dd>
@@ -453,22 +460,44 @@
                             <dd id="layoutSize"></dd>
                         </div>
                     </dl>
+                    <dl id="coverageMetrics" class="layout-metrics coverage-metrics"></dl>
+                    <p id="coverageStatus" class="coverage-status" role="status"></p>
+                    <div class="layout-layers">
+                      <label><input type="checkbox" id="showTools" checked><span data-layout-copy="tools"></span></label>
+                    </div>
+                    <p class="layout-help" data-layout-copy="coverageNote"></p>
                     <p id="layoutSummary" class="layout-status" role="status"></p>
                     <p id="layoutHelp" class="layout-help" data-layout-copy="hints"></p>
-                    <div class="layout-drawing-frame">
-                        <svg id="layoutDrawing" role="group" aria-describedby="layoutHelp"></svg>
-                    </div>
-                    <ul class="layout-legend">
-                        <li><span class="swatch-ffu"></span><span data-layout-copy="occupied">FFU</span></li>
-                        <li><span class="swatch-empty"></span><span data-layout-copy="empty">Empty cell</span></li>
-                        <li><span class="swatch-corridor"></span><span data-layout-copy="corridor">Reserved duct corridor</span></li>
-                    </ul>
-                    <p class="layout-help" data-layout-copy="rule"></p>
+</div></div>                    <p class="layout-help" data-layout-copy="rule"></p>
+                    <h4 id="distributionTitle">Geometric distribution assessment</h4>
+                    <dl id="distributionMetrics" class="layout-metrics coverage-metrics"></dl>
+                    <p id="distributionNote" class="layout-help"></p>
+                </div>
+                <div id="layoutPerformance" class="performance-panel">
+                    <h4>Design Requirement vs. Current Layout</h4>
+                    <p class="performance-status" role="status"></p>
+                    <div class="performance-scroll"><table><thead></thead><tbody></tbody></table></div>
+                    <details><summary>Calculation formulas &amp; assumptions</summary><p class="performance-formulas"></p></details>
                 </div>
             </div>
         </section>
 
 
+<div class="workspace-actions"><button class="layout-reset" data-go="1" data-ui="back"></button><button class="primary-button" data-go="3" data-ui="compareNext"></button></div></div><div id="page3" class="design-page" hidden>
+        <section class="section" id="equipmentComparison">
+            <div class="section-heading"><div><span class="section-number">06</span><h3 id="compareTitle">FFU Equipment Comparison</h3></div></div>
+            <div class="panel performance-panel">
+                <p id="compareNote" class="performance-status"></p>
+                <div id="compareChoices" class="equipment-choices"></div><div class="workspace-actions"><button type="button" id="selectAllModels" class="layout-reset" data-ui="selectAll"></button><button type="button" id="clearModels" class="layout-reset" data-ui="clearAll"></button><button type="button" id="compareModels" class="primary-button"></button></div>
+                <p id="compareStatus" class="performance-status" role="status"></p>
+                <div class="performance-scroll"><table class="equipment-comparison"><thead></thead><tbody></tbody></table></div>
+            </div>
+        </section>
+
+<div id="comparisonCharts" class="comparison-charts"></div><div class="workspace-actions"><button class="layout-reset" data-go="2" data-ui="back"></button><button class="primary-button" data-go="4" data-ui="confirmNext"></button></div></div>
+<div id="page4" class="design-page" hidden><section class="panel"><h3 data-ui="stage4"></h3><p data-ui="pending"></p><button class="layout-reset" data-go="3" data-ui="back"></button></section></div>
+<div id="page5" class="design-page" hidden><section class="panel"><h3 data-ui="stage5"></h3><p data-ui="pending"></p></section></div>
+<div id="page6" class="design-page" hidden><section class="panel"><h3 data-ui="stage6"></h3><p data-ui="pending"></p></section></div>
         <!-- System Footer -->
         <footer class="footer">
             <p>

@@ -2,7 +2,7 @@
 
 [**Open the interactive demo**](https://loyuhsin000.github.io/Cleanroom-Final-Demo/)
 
-A web app for preliminary cleanroom design. It estimates the number of fan filter units (FFUs) needed to meet a target air change rate, then generates two editable 2D ceiling layouts for the same requirement.
+A web app for preliminary cleanroom design. It estimates the number of fan filter units (FFUs) needed to meet a target air change rate, then generates one editable spaced 2D ceiling layout and evaluates its geometric distribution.
 
 ## STEP 01 — FAB geometry and structural configuration
 
@@ -17,8 +17,8 @@ Reference: 栗正暐、黃宣諭（2019）。高科技半導體廠結構設計�
 1. Enter the room length, width, **clear room height**, and target air changes per hour (ACH).
 2. Select an FFU manufacturer and model. Enter daily operating hours and the electricity rate if you want to estimate energy costs.
 3. Click **Calculate Performance** to see the required FFU count, estimated total airflow, and estimated ACH. Fan power, daily energy use, and monthly and annual electricity costs are available when the selected model has suitable power data.
-4. In **2D Ceiling Layout**, switch between **Plan A** (distributed FFUs) and **Plan B** (a reserved duct corridor where the grid allows it).
-5. Click an occupied grid cell to remove its FFU, then click an available empty cell to place it elsewhere. Watch **Placed / required FFUs** update. Each plan retains its own edits during the current session.
+4. In **2D Ceiling Layout**, use **Generate FFU layout** or **Reset layout**.
+5. Click an occupied grid cell to remove its FFU, then click an empty cell that satisfies the spacing rule to place it elsewhere. Watch **Placed / required FFUs** update. The current layout retains edits until reset or recalculation.
 
 ## Example for the technical design review
 
@@ -30,7 +30,7 @@ Reference: 栗正暐、黃宣諭（2019）。高科技半導體廠結構設計�
 
 The required airflow is **100,000 m³/h**. Using a preliminary design airflow of **510 m³/h per FFU**, the app rounds up to **197 FFUs**, giving an estimated total airflow of **100,470 m³/h** and **25.12 ACH**.
 
-To test the layout editor, start on Plan A, remove one FFU, and place one in a different available cell. The displayed placed count should go **197 → 196 → 197**.
+To test the layout editor, remove one FFU and restore it in the same cell. The placed count should decrease and recover by one.
 
 ## How it works
 
@@ -72,3 +72,52 @@ On wider screens, the calculated geometry metrics and truss plan sit side by sid
 #### STEP 01-5 — Larger structural plan
 
 The plan drawing now uses a 432 × 270 SVG-unit fitting area (formerly 380 × 192), a 520 × 410 viewBox, larger dimension and legend text, and a 760px maximum SVG display width. Room aspect ratio, calculated truss locations, and the responsive two-column layout are preserved. The vertical section, equipment and engineering calculations are unchanged.
+
+## STEP 02 — Engineering Calculation & Placement Data Engine
+
+The calculation engine now separates the airflow target, required-count estimate (rounded up to whole FFUs), and active layout estimate. `js/engineering.js` contains pure sizing and performance functions. Existing catalog midpoint selection in `app.js` is unchanged; power is unavailable when a valid consumption range is missing. Energy estimates cover FFU fans only, assuming a constant operating point, 30 days/month and 365 days/year. Nominal ACH is not a cleanliness certification or CFD result.
+
+`ceiling-layout.js` exposes `getSnapshot(planKey)` with plan ID, counts, grid pitch, and a serializable list of FFU cell IDs, centre coordinates (metres from the room corner) and footprints. Plan A and B retain separate sets of occupied cells. A cell edit, plan switch, or reset triggers the live table; energy inputs recalculate costs without discarding the layout. Geometry, model or ACH changes invalidate the previous calculation. The placement algorithm itself is unchanged until STEP 03. No duct/3D or final scenario-comparison engine is introduced here.
+
+### Reproducible check
+Run `node --experimental-default-type=module tests/engineering.test.mjs` using Node 22. The test uses synthetic 510 m³/h and 140 W values to check 197 required FFUs, threshold behaviour, missing power, invalid energy inputs, and independent layout snapshots. For the bundled CSV's ACDT-01 record, the actual catalog midpoint is 510 m³/h and 70 W (65–75 W), not 140 W. At 40 × 25 × 4 m, target 25 ACH, 24 h/day and NT$3.5/kWh, 197 FFUs give 100,470 m³/h, 25.1175 ACH and 13.79 kW. Removing one gives 99,960 m³/h and 24.99 ACH (below target). Browser operation and live API must be verified separately.
+
+## STEP 02 revision — course-based FAB geometry and system section
+
+The user requested a 4.5 m clear FAB and approximately 4.6 m overhead MAU/service zone. This revision interprets 4.6 m as gross mezzanine height (ceiling to upper structural datum, including truss and deck), not duct diameter or unobstructed clearance. With the retained 0.9 m raised floor, 0.15 m deck and 1.5 m truss assumptions, the default local datum is 10.0 m; underside-of-deck clearance is 4.45 m and below-truss clearance is 2.95 m. These assumptions are editable via the existing geometry inputs. Clear volume is 4,500 m³. The 25 ACH example above is a historical regression case; at the new default volume and 25 ACH, the 510 m³/h example requires 221 FFUs. For a course-context 90 ACH case, it requires 795 FFUs; the existing grid can report a shortfall. No ISO class is certified.
+
+The new SVG system overview shows the penthouse MAU, side return shafts, DCC, mezzanine, representative FFUs, FAB, raised floor and waffle slab, Clean Sub-FAB and Utility Sub-FAB, and separate process exhaust. Only the local FAB stack is dimension-linked; other levels, waffle slab and equipment symbols have no inferred dimensions. The MAU/FFU icons are schematic, not the project equipment count. The detailed local section is retained for future spatial coordination. No CFD, MAU sizing or routing is performed here.
+
+Course sources (PDF page numbers): `CR-20261113 (1)(1).pdf`, pp.45, 47, 49 (airflow, FFU, construction section); `02-CleanRoom Concept-Jefferson -V3.2(1).pdf`, pp.9–13, 18–21, 34–36, 69–71 (ballroom, raised floor/waffle slab, recirculation and DCC). Page 10 gives the modern Class 100 design context of 25–30% coverage and 60–90 ACH; page 35 gives 0.45 m/s FFU velocity. The older table on p.39 is a different historical design reference. Neither is used as an automatic compliance threshold.
+
+## STEP 03 — coverage-aware placement and process overlays
+Default target ACH is now 75 (editable); course reference 60–90 ACH and 25–30% coverage, not ISO compliance. The previous STEP 02 HTML still defaulted to 25 despite the earlier delivery notes; corrected here. Equipment casing, filter outer area proxy and grid occupancy are separate. Effective media area is not supplied by the catalog; do not claim true active coverage. Rectangular module pitch per axis = ceil((casing dimension + 0.025 m)/0.05 m) × 0.05 m; assumed clearance/module, not a manufacturer's ceiling detail. The automatic count chooses the smallest integer meeting target–90 ACH at the catalog midpoint and 25–30% outer-filter coverage, if capacity permits; otherwise falls back to airflow sizing capped by capacity and warns. Required count remains the airflow-only baseline. Required airflow per current unit = V × ACH / N; required face velocity proxy = this airflow / (3600 × filter outer area). Catalog range check is not a validated operating point; nominal energy uses original catalog estimates. No fan speed or power curve is invented.
+
+Plan A and Plan B use deterministic row-priority striping. The hypothetical process layout provides equipment centerlines and aisle centerlines; each ceiling row is ranked by its distance to the corresponding centerline set. In the initial striped revision, rows were filled continuously; this was superseded by the spaced-row revision below. If no tool rows fit, both strategies fall back to center-out rows. If priority bands are exhausted, the algorithm expands to other eligible spaced rows. No OHT or FOUP is drawn in the ceiling plan; FOUP remains in the system section. Tool projections are optional and do not intercept input. Rectangular pitches independently round each casing dimension plus 25 mm up to the next 50 mm; actual grid specifications must be verified. This is a geometric heuristic, not CFD or a verified optimal design. The earlier square-grid/farthest-point approach is superseded. Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+
+### STEP 03 revision — spaced rows
+Automatic placement uses a two-axis alternating lattice (one empty cell and one empty row); ranks rows by aisle/tool distance, centers the partial row, and chooses a parity phase by capacity then proximity. Spaced capacity, not all grid cells, constrains automatic sizing. Manual additions enforce the same gap rule. The 40 × 25 m, 0.6 m grid has 693 spaced slots; 662 units at 75 ACH fit but their filter outer coverage is only 21.51%. The 25% target needs 770 units and cannot fit this lattice. No gap rule is claimed as a universal engineering standard.
+
+## STEP 04 — single spaced layout and distribution assessment
+The previous Plan A/B selector is retired because capacity-constrained layouts converged to similar results. One editable layout ranks rows by hypothetical aisle centerlines, retains the two-axis gap and uses the same nominal sizing and coverage warnings. Generate and Reset both restore the deterministic automatic layout for current calculated inputs. Scenario saving/comparison is deferred to STEP 08 and will compare independent design inputs and snapshots.
+Geometric assessment samples uniformly spaced centers across the full room, computes Euclidean distance to nearest placed FFU center, then reports mean, nearest-rank P95, sampled maximum and occupied rows. Nominal spacing is at most 0.5 m, with a 10,000-point cap. Empty layouts return unavailable distances. These metrics are not CFD or cleanliness verification. Historical STEP 02–03 descriptions above document superseded versions.
+
+### STEP 04 revision — complete rows and equipment comparison
+Automatic placement completes the last selected spaced row instead of leaving a partial row. The minimum sizing count remains unchanged; actual placed count may exceed it, and actual ACH, coverage and energy are recomputed. For ACDT-01 at 40 × 25 × 4.5 m and 75 ACH: minimum 662, full rows 693, nominal ACH 78.54, filter outer coverage 22.51557%. The gap rule is maintained. The comparison button evaluates every loaded catalog record using the same room, target ACH, hours and tariff, each with its own automatic full-row layout; it does not compare manually saved scenarios. Missing power or dimensions remain unavailable. Changes to inputs invalidate the comparison.
+
+### STEP 04 Final — staged workspace and custom equipment
+
+The native JavaScript workspace shows one of six stages without reloading the document. Pages 1–3 are implemented; page 4 is a clearly marked placeholder accessible after selection confirmation, and pages 5–6 remain disabled until implemented. The existing in-memory room, selected equipment, engineering results and ceiling layout are shared across pages. Changing geometry or equipment invalidates old results. Applying a different comparison model asks before discarding manual edits, recalculates, and returns to the layout page.
+
+Custom equipment is stored under `cleanroom.customFFU.v1` in browser LocalStorage, not written to Google Sheets. Catalog and local records are combined in the selection and comparison lists; local records have distinct IDs. A rated airflow or complete positive range is required; a rated airflow is used when entered, otherwise the range midpoint is used. Optional power must be operating electrical input, not motor nameplate capacity. Optional effective filter area is distinguished from outer-area proxies. Missing data remains unavailable. Custom records are editable and deletable; changes to the active record invalidate previous calculations. Local data is browser/origin-specific and is not synchronized. Project state itself is not persisted yet.
+
+Comparison requires at least two checked models; Select all and Clear selection are available. All selected models use the same room, ACH, operating hours, electricity tariff and full-row spacing rule. Charts show counts, coverage, nominal ACH, annual energy and annual cost. Comparison uses automatic layouts rather than manually edited layouts. The values are estimates and not verified CFD or operating points.
+
+Verification: `node --experimental-default-type=module --test tests/*.mjs` (Node 22) passes four test files including custom equipment validation, storage round-trip and effective area. HTML stage structure and JavaScript syntax checked. Browser end-to-end test could not load the local HTTP page in the test environment (`ERR_BLOCKED_BY_ADMINISTRATOR`); live API and browser UI require local acceptance testing.
+
+### STEP 04 Final revision — full-width editable ceiling plan
+
+PAGE 02 uses a single-column layout for the editable SVG ceiling plan. The drawing fills the available panel width, preserves its viewBox aspect ratio, and no longer has a viewport-height cap. Metrics and warnings follow below; metric groups use a responsive grid. Narrow screens retain local drawing-frame scrolling. No engineering calculations, placement rules, equipment data or JavaScript behavior are changed.
+
+### STEP 04 Final revision — mandatory comparison baseline
+The active project equipment is always included automatically and displayed first, with a checked, disabled checkbox. The user selects at least one other model. Clear selection removes optional candidates only; Select all includes all available models. Comparison uses the active model's automatic layout (not manual edits), as for other models. The baseline follows equipment changes and cannot be duplicated.

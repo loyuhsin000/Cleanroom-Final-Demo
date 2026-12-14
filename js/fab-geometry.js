@@ -2,7 +2,7 @@
    Engineering coordinates: X=room length, Y=room width, Z=vertical.
    Structural dimensions are editable schematic envelopes, not engineered sections. */
 export const FAB_DEFAULTS = Object.freeze({
-    roomLength: 40, roomWidth: 25, roomHeight: 4, floorToFloor: 8,
+    roomLength: 40, roomWidth: 25, roomHeight: 4.5, floorToFloor: 10,
     raisedFloor: 0.9, deckThickness: 0.15, spanDirection: "short",
     trussSpacing: 8, trussDepth: 1.5, chordWidth: 0.30,
     chordHeight: 0.30, webSize: 0.20, panelLength: 2.5
@@ -63,11 +63,11 @@ const copy = {
         deckThickness: "Upper Deck Thickness (m)", trussSpacing: "Target Truss Spacing (m)",
         trussDepth: "Truss Overall Depth (m)", chordWidth: "Chord Envelope Width (m)",
         chordHeight: "Chord Envelope Height (m)", webSize: "Web Member Envelope Size (m)", panelLength: "Target Panel Length (m)",
-        area: "Room Area", volume: "Clear Room Volume", overhead: "Services & Structure Zone", belowDeck: "Clearance Below Deck",
+        area: "Room Area", volume: "Clear Room Volume", overhead: "Mezzanine Gross Height", belowDeck: "Clearance Below Deck",
         belowTruss: "Clearance Below Truss", span: "Truss Span", spacing: "Actual Truss Spacing", count: "Truss Count", panels: "Panels per Truss", actualPanel: "Actual Panel Length",
         assumptions: "FAB-level schematic with perimeter supports. Member sizes, spacing and deck thickness are editable modeling assumptions, not structural design values.",
         reference: "Reference: 2019 high-tech semiconductor fab structural design article, 46(6), pp. 30–31 (DOI in README). Typical cited truss span: 25–50 m. No structural, vibration or load verification is performed.",
-        plan: "FAB Structural Plan · Schematic", section: "FAB Vertical Section · Schematic", reset: "Reset Geometry Defaults",
+        plan: "FAB Structural Plan · Schematic", section: "Local FAB Spatial Coordination Section", overview: "FAB HVAC System Overview", courseBasis: "Course reference: modern Class 100 ballroom, 25–30% filter coverage and 60–90 ACH (not an ISO compliance rule). Default mezzanine gross height 4.6 m includes truss and upper deck; the default target is 75 ACH (editable).", reset: "Reset Geometry Defaults",
         valid: "Geometry inputs are consistent. FFU installation and duct clearance are not yet verified.",
         dimensions: "Enter finite positive dimensions; raised floor and deck thickness may be zero.", height: "The truss extends below the cleanroom ceiling. Check vertical dimensions.",
         members: "Member envelopes do not fit within the truss depth, spacing or panel length.", limit: "Maximum 100 bays and 100 panels per truss for this prototype.",
@@ -78,10 +78,10 @@ const copy = {
         structure: "結構設定 · 鋼構桁架", geometry: "幾何計算結果",
         floorToFloor: "樓層高度 (m)", raisedFloor: "高架地板高度 (m)", direction: "桁架跨度方向", short: "短向", long: "長向",
         deckThickness: "上方樓板厚度 (m)", trussSpacing: "目標桁架間距 (m)", trussDepth: "桁架總深度 (m)", chordWidth: "弦桿外包寬度 (m)", chordHeight: "弦桿外包高度 (m)", webSize: "腹桿外包尺寸 (m)", panelLength: "目標節間長度 (m)",
-        area: "室內面積", volume: "室內有效體積", overhead: "設備與結構空間", belowDeck: "樓板下方淨高", belowTruss: "桁架下方淨高", span: "桁架跨度", spacing: "實際桁架間距", count: "桁架數量", panels: "每組桁架節間數", actualPanel: "實際節間長度",
+        area: "室內面積", volume: "室內有效體積", overhead: "夾層總高度", belowDeck: "樓板下方淨高", belowTruss: "桁架下方淨高", span: "桁架跨度", spacing: "實際桁架間距", count: "桁架數量", panels: "每組桁架節間數", actualPanel: "實際節間長度",
         assumptions: "FAB 生產層概念模型，假設外圍支承。構件尺寸、間距與樓板厚度均為可修改的幾何建模假設，並非結構設計值。",
         reference: "參考：栗正暐、黃宣諭（2019），高科技半導體廠結構設計之關鍵考量，46(6)，第 30–31 頁。文獻所述常見桁架跨度 25–50 m。未驗證結構、振動或載重。",
-        plan: "桁架平面 · 示意", section: "垂直剖面 · 示意", reset: "恢復預設空間參數",
+        plan: "桁架平面 · 示意", section: "FAB 局部空間協調剖面", overview: "FAB 完整空調系統剖面", courseBasis: "課程參考：現代 Class 100 Ballroom，濾網覆蓋率 25–30%、60–90 ACH（非 ISO 合規判定）。預設夾層總高 4.6 m 包含桁架與上方樓板；預設目標為 75 ACH，可修改。", reset: "恢復預設空間參數",
         valid: "幾何輸入一致；尚未驗證 FFU 安裝及風管淨空。", dimensions: "請輸入有限的正數尺寸，高架地板與樓板厚度可為零。", height: "桁架底部低於無塵室天花板，請確認垂直尺寸。", members: "構件外包尺寸超出桁架深度、間距或節間長度。", limit: "本原型每方向最多 100 跨、每組桁架最多 100 節間。",
         spanWarning: "跨度超出文獻參考範圍 25–50 m，需依個案驗證。", zeroClearance: "桁架下方沒有連續淨空。",
         deck: "上方樓板", truss: "鋼構桁架", free: "桁架下方淨高", clean: "無塵室淨高", raised: "高架地板", perimeter: "假設外圍支承", figureNote: "初步幾何示意 · 非施工詳圖"
@@ -291,6 +291,7 @@ export function setupFABGeometry(section, onChange) {
         if (result.valid) {
             drawPlan(section.querySelector("#fabPlan"),result.geometry,t);
             drawSection(section.querySelector("#fabSection"),result.geometry,t,language);
+            drawSystemOverview(section.querySelector("#fabOverview"),result.geometry,language);
         }
     }
     function setLanguage(value) {
@@ -305,4 +306,70 @@ export function setupFABGeometry(section, onChange) {
     section.querySelector("#fabReset").addEventListener("click", () => { fields.forEach(el => el.value = FAB_DEFAULTS[el.id]); changed(); });
     setLanguage("en");
     return { getGeometry, setLanguage };
+}
+
+// STEP 02 geometry revision: system context, not a routed or CFD model.
+// Only the modeled local FAB stack has metric scale; other storeys are schematic.
+export function drawSystemOverview(svg,g,language='en') {
+    const zh=language==='zh', T=(en,cn)=>zh?cn:en;
+    svg.setAttribute('viewBox','0 0 1200 850');
+    svg.replaceChildren(node('title',{id:'fabOverviewTitle'},T('FAB HVAC system overview','FAB 完整空調系統剖面')));
+    defs(svg,'fabo');
+    const R=(x,y,w,h,fill,stroke='#536e7e',extra={})=>add(svg,'rect',{x,y,width:w,height:h,fill,stroke,'stroke-width':1,...extra});
+    const L=(x,y,s,extra={})=>label(svg,x,y,s,{'font-size':17,...extra});
+    const D=node('defs',{});
+    for(const [id,color] of [['ma','#8bc5a1'],['sa','#75d9ed'],['ra','#e5a776'],['ex','#c4c9d3']]){
+        const m=node('marker',{id:`fabo-${id}`,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto'});
+        m.append(node('path',{d:'M0 0 L10 5 L0 10 Z',fill:color})); D.append(m);
+    }
+    svg.append(D);
+    const arrow=(d,id,color)=>add(svg,'path',{d,fill:'none',stroke:color,'stroke-width':3.5,'stroke-linejoin':'round','stroke-dasharray':'8 5','marker-end':`url(#fabo-${id})`});
+    const ma='#8bc5a1',sa='#75d9ed',ra='#e5a776',ex='#c4c9d3';
+    R(0,0,1200,850,'#10232e','none',{rx:8});
+    L(34,43,T('FAB HVAC SYSTEM OVERVIEW','FAB 完整空調系統剖面'),{'font-size':29,'font-weight':700});
+    L(35,70,T('Ballroom recirculation · schematic system topology','Ballroom 循環送風 · 系統拓樸示意'),{fill:ink.muted});
+    const left=220,right=960,w=right-left,top=205,base=590,k=(base-top)/g.floorToFloor;
+    const Y=z=>base-z*k;
+    const deck=Y(g.z.deckBottom),truss=Y(g.z.trussBottom),ceiling=Y(g.z.ceiling),floor=Y(g.z.finishedFloor);
+    const center=(a,b)=>(a+b)/2;
+    const zone=(a,b,c)=>{if(b>a)R(left,a,w,b-a,c);};
+    zone(105,top,'#263c45'); zone(top,deck,'url(#fabo-steel)'); zone(deck,truss,'#314d60'); zone(truss,ceiling,'url(#fabo-space)'); zone(ceiling,floor,'url(#fabo-clean)'); zone(floor,base,'url(#fabo-floor)');
+    zone(base,616,'#657987');zone(616,714,'#1e3b49');zone(714,773,'#26333e');
+    // Openings through waffle slab: graphical only, no thickness/porosity assumption.
+    for(let x=left+13;x<right-13;x+=32)R(x,base+5,17,16,'#183746','none');
+    // Side return shafts are outside the modeled room footprint.
+    R(165,top,55,509,'#45372f');R(right,top,55,509,'#45372f');
+    // Truss bays scaled to local height; schematic width.
+    if(truss-deck>4){for(let i=0;i<g.panels;i++){const a=left+w*i/g.panels,b=left+w*(i+1)/g.panels;line(svg,a,i%2?truss:deck,b,i%2?deck:truss,{stroke:'#aac4d2','stroke-width':3});} line(svg,left,truss,right,truss,{stroke:'#aac4d2','stroke-width':4});}
+    // MAU cabinet in contextual penthouse; no fixed equipment count.
+    R(455,125,290,55,'#35584e','#8bc5a1',{rx:5});
+    for(let x=470;x<735;x+=30)line(svg,x,130,x,175,{stroke:'#779e90','stroke-width':1});
+    L(600,150,'MAU',{'text-anchor':'middle','font-weight':700,'font-size':21});
+    L(600,170,T('Make-up air','外氣處理'),{'text-anchor':'middle','font-size':13});
+    arrow('M600 88 V123','ma',ma);
+    arrow('M455 153 H192 V225','ma',ma);arrow('M745 153 H987 V225','ma',ma);
+    // DCC across each return/plenum interface; placement and symbols not to scale.
+    const coilY=deck+Math.max(0,(ceiling-deck)*.36), coilH=Math.max(0,Math.min(42,(ceiling-deck)*.35));
+    if(coilH>2)for(const x of [222,945]){R(x,coilY,13,coilH,'#a9774f','#e3b77e');for(let yy=coilY+4;yy<coilY+coilH;yy+=5)line(svg,x,yy,x+13,yy,{stroke:'#e6bc91'});}
+    const airY=coilY+coilH/2;
+    if(ceiling-deck>6){arrow(`M192 675 V${airY} H280`,'ra',ra);arrow(`M987 675 V${airY} H900`,'ra',ra);L(255,airY-10,'DCC',{fill:ra,'font-size':14});L(892,airY-10,'DCC',{fill:ra,'font-size':14});}
+    // Representative FFUs, not the current layout count.
+    const unitXs=[320,480,700,860];
+    const uh=Math.min(20,Math.max(0,(ceiling-truss)*.65));
+    for(const x of unitXs){if(uh>1){R(x-27,ceiling-uh,54,uh,'#486e82','#a6c7d3',{rx:2});R(x-27,ceiling-3,54,3,'#9bdace','none');} if(floor-ceiling>20)arrow(`M${x} ${ceiling+4} V${floor-5}`,'sa',sa);}
+    if(floor-ceiling>45){L(600,ceiling+25,T('FAB · Class 100 design context','FAB · Class 100 設計情境'),{'text-anchor':'middle','font-weight':700});
+       const th=Math.min(52,(floor-ceiling)*.4);for(const x of [355,735]){R(x,floor-th,95,th,'#52636e','#9bb0b9',{rx:3});R(x-42,floor-th*.8,42,th*.8,'#284c5a','#a4d6d3');R(x-56,floor-th*.58,13,th*.38,'#b98c39','#f1d693',{rx:2});L(x-50,floor-th*.63,'FOUP',{'font-size':9,'text-anchor':'middle'});L(x-21,floor-th*.35,'EFEM',{'font-size':10,'text-anchor':'middle'});} if(floor-ceiling>100){line(svg,275,ceiling+46,905,ceiling+46,{stroke:'#acbec8','stroke-width':3});L(600,ceiling+41,'OHT',{'text-anchor':'middle','font-size':12});}}
+    // Perforated raised floor and support symbols.
+    if(base-floor>2){for(let x=left+12;x<right;x+=24){line(svg,x,floor,x,base,{stroke:'#8da7b8','stroke-width':1.3});}line(svg,left,floor,right,floor,{stroke:'#c0d4df','stroke-width':2,'stroke-dasharray':'5 3'});}
+    for(const x of [320,860])arrow(`M${x} ${floor+3} V665 H${x<600?192:987}`,'ra',ra);
+    arrow('M600 665 H987','ra',ra);
+    // Process exhaust is separate from recirculation.
+    if(floor-ceiling>15)arrow(`M450 ${floor-5} V742 H680`,'ex',ex);
+    R(680,725,150,35,'#37444d','#aab8c5',{rx:3});L(755,747,T('Local scrubber','局部洗滌塔'),{'text-anchor':'middle','font-size':13});arrow('M830 742 H1045 V105','ex',ex);
+    const layer=(y,name,detail)=>{L(26,y,name,{'font-weight':700,'font-size':15});if(detail)L(26,y+18,detail,{'font-size':12,fill:ink.muted});};
+    layer(141,'PENTHOUSE',T('MAU · schematic','MAU · 示意'));layer(center(top,ceiling)-7,'MEZZANINE',`${dim(g.overhead)} ${T('gross','總高')}`);layer(center(ceiling,floor)-7,'FAB',`${dim(g.clearHeight)} ${T('clear','淨高')}`);layer(center(616,714)-7,'CLEAN SUB-FAB',T('Height unspecified','高度未設定'));layer(742,'UTILITY SUB-FAB',T('Height unspecified','高度未設定'));
+    L(1025,center(top,ceiling),T('Air plenum','上方空氣層'),{'font-size':13});L(1025,center(ceiling,floor),T('Return shaft','回風夾道'),{'font-size':13});L(1025,base+15,T('Waffle slab','格子樑樓板'),{'font-size':13});
+    L(600,705,T('Return air space · schematic','回風空間 · 示意'),{'text-anchor':'middle','font-size':14});
+    for(const [i,c,name] of [[0,ma,T('Make-up air','補風')],[1,sa,T('FFU supply','FFU 送風')],[2,ra,T('Return air','回風')],[3,ex,T('Process exhaust','製程排氣')]]){const x=36+i*285;line(svg,x,797,x+28,797,{stroke:c,'stroke-width':3,'stroke-dasharray':'6 4'});L(x+36,802,name,{'font-size':14});}
+    L(35,831,T('Only local FAB stack is dimension-linked. Other levels, equipment and airflow are schematic; not CFD or a duct design.','僅 FAB 局部高度與輸入連動；其他樓層、設備與氣流皆為示意，非 CFD 或風管設計。'),{'font-size':14,fill:ink.muted});
 }

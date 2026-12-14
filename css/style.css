@@ -1012,3 +1012,56 @@ select:focus-visible {
 
 /* STEP 01-5 — enlarge truss plan within its existing responsive card. */
 .fab-results-grid #fabPlan { width: 100%; max-width: 760px; height: auto; }
+
+/* STEP 02 — live engineering comparison */
+.performance-panel {margin-top:24px;padding-top:18px;border-top:1px solid var(--border-color);}
+.performance-panel h4 {color:var(--accent);margin-bottom:12px;}
+.performance-scroll {overflow-x:auto;}
+.performance-panel table {width:100%;border-collapse:collapse;min-width:540px;font-size:13px;}
+.performance-panel th,.performance-panel td {padding:11px 10px;border-bottom:1px solid var(--border-color);text-align:right;}
+.performance-panel th:first-child,.performance-panel td:first-child {text-align:left;}
+.performance-panel th {color:var(--text-secondary);font-weight:600;}
+.performance-panel td:last-child {color:var(--accent);font-weight:600;}
+.performance-status {margin:10px 0;color:var(--text-secondary);}
+.performance-status[data-state="ok"] {color:#76d8c8;}
+.performance-status[data-state="warning"] {color:#e3b77e;}
+.performance-panel details {margin-top:15px;line-height:1.7;color:var(--text-secondary);}
+.performance-panel summary {cursor:pointer;color:var(--accent);}
+.performance-formulas {margin-top:10px;overflow-wrap:anywhere;}
+
+/* STEP 02 — HVAC system context, full-width responsive scientific SVG */
+.fab-system-figure { overflow-x:auto; }
+#fabOverview { width:100%; max-width:1100px; margin-inline:auto; }
+@media(max-width:760px){ #fabOverview { min-width:720px; } }
+.coverage-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:12px; margin:18px 0; }
+.coverage-status { color:#dfbd85; font-size:.88rem; line-height:1.6; }
+.coverage-status[data-state="ok"] {color:#76d8c8;}
+.layout-layers {display:flex;flex-wrap:wrap;gap:16px;margin:16px 0;color:#c9dce4;}
+.layout-layers label {display:flex;align-items:center;gap:7px;}
+.layout-layers input {width:auto;accent-color:#76d8c8;}
+/* STEP 04 final: staged workspace */
+.design-page[hidden], [hidden] { display:none !important; }
+.page-nav {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:16px 0;position:sticky;top:0;z-index:9;background:var(--bg-primary,#101820);padding:10px 0;}
+.page-nav button {background:#14232d;color:#bcd0db;border:1px solid #304650;border-radius:8px;padding:12px 8px;cursor:pointer;font:inherit;text-align:left;min-height:62px;}
+.page-nav button[aria-current=step]{border-color:#67dfc2;color:#67dfc2;background:#203c40;}
+.page-nav button:disabled {opacity:.5;cursor:not-allowed;}
+.workspace-actions {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;align-items:center;}
+.custom-panel {margin:18px 0;}.custom-panel details {margin:14px 0;}.custom-panel summary {cursor:pointer;color:var(--accent);}.custom-panel .input-grid {margin-top:15px;}
+.custom-item {display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #304650;}.custom-item span {flex:1;overflow-wrap:anywhere;}
+.equipment-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0;}.equipment-choices label {display:flex;gap:8px;align-items:center;border:1px solid #304650;border-radius:6px;padding:10px;overflow-wrap:anywhere;}
+/* Full-width editable ceiling plan; metrics follow below. */
+.layout-columns {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;}
+.layout-columns > div {min-width:0;}
+.layout-columns .layout-drawing-frame {margin-top:0;}
+.layout-columns #layoutDrawing {width:100%;height:auto;max-height:none;}
+.layout-columns .layout-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px 24px;}
+.layout-columns .layout-metrics > div {min-width:0;overflow-wrap:anywhere;}
+
+.comparison-charts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px;}.chart-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0;font-size:12px;}.chart-row span {overflow-wrap:anywhere;}.chart-track{height:9px;background:#263b46;border-radius:4px;overflow:hidden;}.chart-fill{height:100%;background:#67cbbd;}.chart-value{font-size:12px;color:#bcd0db;}
+@media(max-width:1000px){.layout-columns{grid-template-columns:1fr}.page-nav{grid-template-columns:repeat(3,minmax(0,1fr));position:static}.equipment-choices{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:580px){.page-nav{grid-template-columns:repeat(2,minmax(0,1fr));}.equipment-choices,.comparison-charts{grid-template-columns:1fr;}}
+
+/* Current equipment is the mandatory comparison baseline. */
+.equipment-choices label.comparison-baseline {border-color:#67cbbd;background:rgba(103,203,189,.09);color:#8fe1d4;}
+.equipment-choices label.comparison-baseline input {accent-color:#67cbbd;}
+#equipmentComparison tr.comparison-baseline {background:rgba(103,203,189,.07);}

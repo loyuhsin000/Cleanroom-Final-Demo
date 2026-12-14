@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {validateCustom,readCustom,saveCustom} from '../js/custom-equipment.js';
+import {coverageMetrics} from '../js/placement-engine.js';
+const raw={manufacturer:'Test',model:'X',length_mm:1175,width_mm:575,rated_airflow_m3h:900,rated_power_w:100,effective_filter_area_m2:.55};
+const e=validateCustom(raw,'custom-x');assert.equal(e.airflow_min_m3h,900);assert.equal(e.power_min_w,100);
+assert.throws(()=>validateCustom({...raw,effective_filter_area_m2:2},'custom-x'));
+assert.throws(()=>validateCustom({...raw,airflow_min_m3h:1000,airflow_max_m3h:1200},'custom-x'));
+assert.throws(()=>validateCustom({...raw,rated_airflow_m3h:''},'custom-x'));
+const store=new Map();const storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};saveCustom(storage,[e]);assert.deepEqual(readCustom(storage),[e]);
+const m=coverageMetrics({length:10,width:10,height:4.5,targetACH:75,ffuLength:1.175,ffuWidth:.575,columns:8,rows:16,equipment:e,designAirflow:900},50);assert.equal(m.coverageBasis,'effective');assert.ok(Math.abs(m.filterCoverage-27.5)<1e-8);
+console.log('PASS custom validation, persistence, effective area');

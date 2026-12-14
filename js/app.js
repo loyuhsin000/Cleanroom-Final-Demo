@@ -16,11 +16,15 @@
       HVAC loads and system effects not represented in the equipment data.
 ========================================= */
 
+import { fields, validateCustom, readCustom, saveCustom } from "./custom-equipment.js";
+import { ui } from "./workspace-copy.js";
+import { coverageMetrics } from "./placement-engine.js";
+import { sizing, performance } from "./engineering.js";
 import { getEquipment } from "./api.js";
-import { setupCeilingLayout } from "./ceiling-layout.js";
+import { createLayout, setupCeilingLayout } from "./ceiling-layout.js";
 import { setupFABGeometry } from "./fab-geometry.js";
 
-const ceilingLayout = setupCeilingLayout(document.getElementById("ceilingLayout"));
+const ceilingLayout = setupCeilingLayout(document.getElementById("ceilingLayout"), () => renderLayoutPerformance());
 const fabGeometry = setupFABGeometry(document.getElementById("workspace"), () => clearCalculationAndRefresh());
 
 
@@ -29,6 +33,13 @@ const fabGeometry = setupFABGeometry(document.getElementById("workspace"), () =>
 ========================================= */
 
 let equipmentList = [];
+let catalogEquipment = [];
+let customEquipment = [];
+try { customEquipment = readCustom(window.localStorage); } catch {}
+let selectedCompare = new Set();
+let currentPage = 1;
+let editingCustom = null;
+let selectionConfirmed = false;
 let selectedEquipment = null;
 let currentLanguage = "en";
 let apiStatusMode = "loading";
@@ -390,7 +401,7 @@ function updateAPIStatus(mode) {
     if (mode === "connected") {
         elements.apiStatus.classList.add("connected");
         elements.apiStatusText.textContent =
-            `${t.connected} · ${equipmentList.length} FFUs`;
+            `${t.connected} · ${catalogEquipment.length} FFUs + ${customEquipment.length} ${trUI("custom","自訂")}`;
     } else if (mode === "error") {
         elements.apiStatus.classList.add("error");
         elements.apiStatusText.textContent = t.connectionError;
@@ -481,13 +492,9 @@ function renderEquipmentDetails(item) {
         item.filter_depth_mm
     ];
 
-    const dimensionText = dimensions.every(
-        value => value !== null && value !== undefined && value !== ""
-    ) ? `${dimensions.join(" × ")} mm` : t.notProvided;
+    const dimensionText = dimensions.slice(0,2).every(v=>Number(v)>0) ? `${dimensions.map(v=>Number(v)>0?v:"—").join(" × ")} mm` : t.notProvided;
 
-    const filterDimensionText = filterDimensions.every(
-        value => value !== null && value !== undefined && value !== ""
-    ) ? `${filterDimensions.join(" × ")} mm` : t.notProvided;
+    const filterDimensionText = filterDimensions.slice(0,2).every(v=>Number(v)>0) ? `${filterDimensions.map(v=>Number(v)>0?v:"—").join(" × ")} mm` : t.notProvided;
 
     const specifications = [
         { label: t.equipmentID, value: item.id },
@@ -512,6 +519,7 @@ function renderEquipmentDetails(item) {
         { label: t.pressureType, value: item.pressure_type },
         { label: t.filterType, value: item.filter_type },
         { label: t.filterDimensions, value: filterDimensionText },
+        ...(item.custom?[{label:trUI("Effective filter area","有效出風面積"),value:displayValue(item.effective_filter_area_m2," m²")},{label:trUI("Test particle size","測試粒徑"),value:displayValue(item.test_particle_um," µm")}]:[]),
         { label: t.weight, value: displayValue(item.weight_kg, " kg") },
         { label: t.efficiency, value: displayValue(item.max_efficiency_pct, "%") },
         { label: t.verifiedDate, value: item.verified_date },
@@ -609,40 +617,106 @@ function renderCalculationMessage() {
 
 function renderEnergyResults() {
     const t = getTranslation();
+    if (!lastCalculation) return;
+    const c = lastCalculation;
+    const p = performance({volume:c.roomVolume,targetACH:c.targetACH,airflow:c.airflow.value,powerW:c.powerPerFFUW},c.quantity,getEnergyParameters());
+    const display = (v,unit,digits) => v === null ? t.unavailable : `${formatNumber(v,digits)} ${unit}`;
+    elements.dailyEnergy.textContent = display(p.dailyKWh,"kWh",2);
+    elements.monthlyCost.textContent = display(p.monthlyCost,"NT$",0);
+    elements.annualCost.textContent = display(p.annualCost,"NT$",0);
+}
 
-    if (!lastCalculation || lastCalculation.totalPowerKW === null) {
-        elements.dailyEnergy.textContent = t.unavailable;
-        elements.monthlyCost.textContent = t.unavailable;
-        elements.annualCost.textContent = t.unavailable;
-        return;
+// Render the current editable layout.
+// Compare automatic designs under identical room, ACH and energy assumptions.
+let comparisonRows = null;
+// The active project model is always included, independently of optional choices.
+function comparisonModelIds() {
+    const ids = new Set([...selectedCompare].filter(id => equipmentList.some(e => e.id === id)));
+    if (selectedEquipment && equipmentList.some(e => e.id === selectedEquipment.id)) ids.add(selectedEquipment.id);
+    return ids;
+}
+function compareEquipmentModels() {
+    if (!hasValidRoomParameters() || !equipmentList.length) return;
+    const room = getRoomParameters(), volume = room.length*room.width*room.height;
+    const ids = comparisonModelIds();
+    if(ids.size<2)return;
+    comparisonRows = equipmentList.filter(e=>ids.has(e.id)).sort((a,b)=>Number(b.id===selectedEquipment?.id)-Number(a.id===selectedEquipment?.id)).map(e => {
+        const airflow = getDesignAirflow(e), power = getFanPowerEstimate(e);
+        const base = {name: `${e.manufacturer || ""} ${e.model || e.model_en || e.id || ""}`.trim(), id:e.id, dimension:[e.length_mm,e.width_mm].every(v=>Number(v)>0)?`${e.length_mm} × ${e.width_mm}`:"—"};
+        if (!airflow) return {...base, unavailable:true};
+        const args = {volume,targetACH:room.targetACH,airflow:airflow.value,powerW:power?.value??null};
+        const req = sizing(volume,room.targetACH,airflow.value,args.powerW);
+        const layout = req && createLayout(room,e,req.quantity,airflow.value);
+        if (!layout) return {...base,required:req?.quantity,unavailable:true};
+        const count=layout.plans.single.placed.size;
+        const p=performance(args,count,getEnergyParameters()), m=coverageMetrics(layout,count);
+        const reference=m.filterCoverage==null?null:m.filterCoverage>=25&&m.filterCoverage<=30;
+        return {...base,required:req.quantity,count,ach:p.ach,coverage:m.filterCoverage,airflow:p.totalAirflow,power:p.powerKW,energy:p.annualKWh,cost:p.annualCost,meets:p.meetsTarget,reference,coverageBasis:m.coverageBasis,achRange:p.ach>=60&&p.ach<=90};
+    });
+    renderEquipmentComparison();
+}
+function renderEquipmentComparison() {
+    const sec=document.getElementById("equipmentComparison");
+    const zh=currentLanguage==="zh", tr=(a,b)=>zh?b:a;
+    sec.querySelector("#compareTitle").textContent=tr("FFU Equipment Comparison","FFU 設備比較");
+    sec.querySelector("#compareNote").textContent=tr("Same room, target ACH, operating hours and tariff; each selected model gets its own automatic full-row layout. Not the manually edited layout. Coverage uses effective area when entered, otherwise filter outer area is a proxy; energy uses entered/catalog power estimates, not verified operating points.","固定空間、目標 ACH、運轉時間與電價，各型號獨立生成完整列自動配置（非手動編輯結果）。有效面積若有提供則採用，否則使用濾網外框代理值；耗能依輸入或型錄功率估算，非已驗證工況。");
+    const btn=sec.querySelector("#compareModels");btn.textContent=tr("Compare selected models","比較選取型號");btn.disabled=comparisonModelIds().size<2||!hasValidRoomParameters();
+    renderCompareChoices(); renderCharts();
+    const head=sec.querySelector("thead"), body=sec.querySelector("tbody");head.replaceChildren();body.replaceChildren();
+    sec.querySelector("#compareStatus").textContent=comparisonRows?tr(`${comparisonRows.length} equipment records evaluated. — = unavailable.`, `已評估 ${comparisonRows.length} 筆設備資料。— 代表無資料或無法估算。`):tr("The current project model is included automatically. Select at least one other model to compare.","目前專案設備已自動納入，請至少再選一款設備進行比較。");
+    if(!comparisonRows)return;
+    const headers=[tr("Model","型號"),tr("Casing (mm)","外框 (mm)"),tr("Required","需求台數"),tr("Placed","配置台數"),"ACH",tr("Filter coverage (%)","濾網覆蓋率 (%)"),tr("Airflow (m³/h)","風量 (m³/h)"),"kW",tr("Annual kWh","年耗電 (kWh)"),tr("Annual NT$","年電費 (NT$)"),tr("Coverage basis","覆蓋率依據"),tr("Assessment","評估"),tr("Selection","選型")];
+    const h=document.createElement("tr");for(const label of headers){const th=document.createElement("th");th.textContent=label;h.append(th);}head.append(h);
+    const f=(v,d=2)=>v==null?"—":formatNumber(v,d);
+    for(const r of comparisonRows){const row=document.createElement("tr");const assessment=r.unavailable?tr("Unavailable","無法配置"):(!r.meets?tr("Below target","風量不足"):tr("Target met","風量達標"))+" / "+(r.reference===null?tr("Coverage unknown","覆蓋率未知"):r.reference?tr("Coverage in range","覆蓋率符合"):tr("Coverage outside range","覆蓋率超出參考範圍"))+(!r.achRange?tr(" / ACH outside range"," / ACH 超出參考範圍"):"");
+        if(r.id===selectedEquipment?.id)row.classList.add("comparison-baseline");
+        for(const v of [r.name+(r.id===selectedEquipment?.id?tr(" (Current)","（目前選用）"):""),r.dimension,f(r.required,0),f(r.count,0),f(r.ach),f(r.coverage),f(r.airflow,0),f(r.power,3),f(r.energy,0),f(r.cost,0),r.coverageBasis==='effective'?tr("Effective (user)","有效面積（自訂）"):r.coverageBasis==='outer'?tr("Outer proxy","外框代理值"):"—",assessment]){const td=document.createElement("td");td.textContent=v;row.append(td);}const action=document.createElement("td");const b=document.createElement("button");b.type="button";b.className="layout-reset";b.textContent=r.id===selectedEquipment?.id?tr("Current model","目前型號"):tr("Apply","套用");b.disabled=!!r.unavailable||r.id===selectedEquipment?.id;b.addEventListener("click",()=>applyEquipment(r.id));action.append(b);row.append(action);body.append(row);}
+}
+function invalidateEquipmentComparison(){comparisonRows=null;renderEquipmentComparison();}
+
+function renderLayoutPerformance() {
+    const section = document.getElementById("layoutPerformance");
+    if (!section) return;
+    const zh = currentLanguage === "zh";
+    const c = lastCalculation;
+    const plan = ceilingLayout.getSnapshot();
+    const tr = (en,cn) => zh ? cn : en;
+    document.getElementById("engineeringBasis").textContent = tr("Required-count estimate · FFU only; excludes MAU, DCC and other HVAC loads.","需求台數估算 · 僅 FFU，不含 MAU、DCC 及其他空調耗能。");
+    section.querySelector("h4").textContent = tr("Design Requirement vs. Current Layout","設計需求與目前配置");
+    section.querySelector("summary").textContent = tr("Calculation formulas & assumptions","計算公式與假設");
+    section.querySelector(".performance-formulas").textContent = tr(
+        "V = L × W × Hclear (m³); Qtarget = V × ACHtarget (m³/h); Nrequired = ceil(Qtarget / qFFU); Qlayout = Nplaced × qFFU; ACHlayout = Qlayout / V; P = N × WFFU / 1000 (kW); Eday = P × hours; Eyear = Eday × 365; Cmonth = Eday × 30 × rate; Cyear = Eyear × rate. Published airflow and available power-range midpoints are estimates, not measured operating points. Nominal ACH is not ISO cleanliness verification.",
+        "V = L × W × Hclear（m³）；Qtarget = V × ACHtarget（m³/h）；Nrequired = ceil(Qtarget / qFFU)；Qlayout = Nplaced × qFFU；ACHlayout = Qlayout / V；P = N × WFFU / 1000（kW）；Eday = P × hours；Eyear = Eday × 365；Cmonth = Eday × 30 × rate；Cyear = Eyear × rate。型錄風量及可用功率範圍中點為估算，非實測工況；名目 ACH 不代表 ISO 潔淨度驗證。");
+    const status = section.querySelector(".performance-status");
+    status.dataset.state = "neutral";
+    const body = section.querySelector("tbody");
+    section.querySelector("thead").innerHTML = `<tr><th>${tr("Metric","指標")}</th><th>${tr("Design target","設計目標")}</th><th>${tr("Required-count estimate","需求台數估算")}</th><th>${tr("Current layout","目前配置")}</th></tr>`;
+    body.replaceChildren();
+    if (!c) { status.textContent = tr("Calculate performance first.","請先完成效能計算。"); return; }
+    const args = {volume:c.roomVolume,targetACH:c.targetACH,airflow:c.airflow.value,powerW:c.powerPerFFUW};
+    const req = performance(args,c.quantity,getEnergyParameters());
+    const live = plan ? performance(args,plan.count,getEnergyParameters()) : null;
+    const val = (v,d=2) => v == null ? "—" : formatNumber(v,d);
+    const rows = [
+        [tr("FFU count (units)","FFU 台數"),c.quantity,req.count,live?.count,0],
+        [tr("Airflow (m³/h)","風量（m³/h）"),c.requiredAirflow,req.totalAirflow,live?.totalAirflow,2],
+        [tr("Nominal ACH","名目換氣次數"),c.targetACH,req.ach,live?.ach,4],
+        [tr("Fan power (kW)","風機功率（kW）"),null,req.powerKW,live?.powerKW,3],
+        [tr("Daily energy (kWh)","日耗電量（kWh）"),null,req.dailyKWh,live?.dailyKWh,2],
+        [tr("Annual energy (kWh)","年耗電量（kWh）"),null,req.annualKWh,live?.annualKWh,2],
+        [tr("Monthly cost (NT$)","月電費（NT$）"),null,req.monthlyCost,live?.monthlyCost,2],
+        [tr("Annual cost (NT$)","年電費（NT$）"),null,req.annualCost,live?.annualCost,2]
+    ];
+    for (const [label,target,design,actual,d] of rows) {
+        const row = document.createElement("tr");
+        for (const value of [label,val(target,d),val(design,d),val(actual,d)]) {
+            const cell = document.createElement("td"); cell.textContent=value; row.append(cell);
+        }
+        body.append(row);
     }
-
-    const energyParameters = getEnergyParameters();
-    const validHours = energyParameters.hours !== null &&
-        energyParameters.hours >= 0 && energyParameters.hours <= 24;
-    const validRate = energyParameters.rate !== null && energyParameters.rate >= 0;
-
-    if (!validHours) {
-        elements.dailyEnergy.textContent = "--";
-        elements.monthlyCost.textContent = "--";
-        elements.annualCost.textContent = "--";
-        return;
-    }
-
-    const dailyKWh = lastCalculation.totalPowerKW * energyParameters.hours;
-    elements.dailyEnergy.textContent = `${formatNumber(dailyKWh, 2)} kWh`;
-
-    if (!validRate) {
-        elements.monthlyCost.textContent = "--";
-        elements.annualCost.textContent = "--";
-        return;
-    }
-
-    const monthlyCost = dailyKWh * 30 * energyParameters.rate;
-    const annualCost = dailyKWh * 365 * energyParameters.rate;
-
-    elements.monthlyCost.textContent = `NT$ ${formatNumber(monthlyCost, 0)}`;
-    elements.annualCost.textContent = `NT$ ${formatNumber(annualCost, 0)}`;
+    status.textContent = !live ? tr("Layout unavailable; no placed-count estimate.","配置不可用，無實際配置估算。") :
+        `${tr("Current layout","目前配置")} · ${live.meetsTarget ? tr("Nominal airflow target met","名目風量達標") : tr("Below nominal airflow target","名目風量未達標")} · ${val(live.count/c.quantity*100,2)}% ${tr("of required count","需求台數")}`;
+    status.dataset.state = !live ? "neutral" : live.meetsTarget ? "ok" : "warning";
 }
 
 function renderCalculationResults() {
@@ -670,12 +744,13 @@ function renderCalculationResults() {
     }
 
     renderEnergyResults();
+    renderLayoutPerformance();
 }
 
 function setPrerequisiteMessage() {
-    if (apiStatusMode === "error") {
+    if (apiStatusMode === "error" && !equipmentList.length) {
         calculationMessageMode = "apiError";
-    } else if (apiStatusMode !== "connected") {
+    } else if (apiStatusMode === "loading") {
         calculationMessageMode = "initialMessage";
     } else if (!selectedEquipment) {
         calculationMessageMode = "selectModelFirst";
@@ -691,7 +766,7 @@ function setPrerequisiteMessage() {
 }
 
 function updateCalculateButtonState() {
-    const canCalculate = apiStatusMode === "connected" &&
+    const canCalculate = apiStatusMode !== "loading" &&
         selectedEquipment !== null &&
         getDesignAirflow(selectedEquipment) !== null &&
         hasValidRoomParameters();
@@ -700,11 +775,15 @@ function updateCalculateButtonState() {
 }
 
 function clearCalculationAndRefresh() {
+    selectionConfirmed=false;
+    invalidateEquipmentComparison();
     lastCalculation = null;
     ceilingLayout.update();
     setResultPlaceholder();
+    renderLayoutPerformance();
     updateCalculateButtonState();
     setPrerequisiteMessage();
+    refreshNavigation();
 }
 
 
@@ -713,7 +792,7 @@ function clearCalculationAndRefresh() {
 ========================================= */
 
 function calculatePerformance() {
-    if (apiStatusMode !== "connected" || !selectedEquipment) {
+    if (apiStatusMode === "loading" || !selectedEquipment) {
         setPrerequisiteMessage();
         return;
     }
@@ -738,40 +817,25 @@ function calculatePerformance() {
     }
 
     const roomVolume = geometry.volume;
-    const requiredAirflow = roomVolume * room.targetACH;
-    const quantity = Math.ceil(requiredAirflow / airflow.value);
-    const totalAirflow = quantity * airflow.value;
-    const actualACH = totalAirflow / roomVolume;
-
     const powerPerFFUW = power ? power.value : null;
-    const totalPowerW = powerPerFFUW === null
-        ? null
-        : quantity * powerPerFFUW;
-    const totalPowerKW = totalPowerW === null
-        ? null
-        : totalPowerW / 1000;
-
+    const result = sizing(roomVolume, room.targetACH, airflow.value, powerPerFFUW);
+    if (!result) {
+        clearCalculationAndRefresh();
+        elements.calculationMessage.textContent = currentLanguage === "zh" ? "需求數量超出可計算範圍。" : "Required quantity exceeds supported numeric range.";
+        return;
+    }
+    const quantity = result.quantity;
     const needsNewLayout = lastCalculation === null;
-    lastCalculation = {
-        geometry,
-        roomVolume,
-        requiredAirflow,
-        airflow,
-        quantity,
-        totalAirflow,
-        actualACH,
-        power,
-        powerPerFFUW,
-        totalPowerW,
-        totalPowerKW
-    };
+    lastCalculation = {geometry, roomVolume, targetACH:room.targetACH, airflow, power, powerPerFFUW, ...result};
 
-    if (needsNewLayout) ceilingLayout.update(room, selectedEquipment, quantity);
+    if (needsNewLayout) ceilingLayout.update(room, selectedEquipment, quantity, airflow.value);
 
     calculationMessageMode = "calculated";
     renderCalculationResults();
     renderCalculationMessage();
     updateCalculateButtonState();
+    refreshNavigation();
+    showPage(2);
 }
 
 
@@ -780,7 +844,9 @@ function calculatePerformance() {
 ========================================= */
 
 function applyLanguage() {
+    renderEquipmentComparison();
     const t = getTranslation();
+    renderLayoutPerformance();
     ceilingLayout.setLanguage(currentLanguage);
     fabGeometry.setLanguage(currentLanguage);
 
@@ -817,9 +883,9 @@ function applyLanguage() {
 
     const resultLabels = [
         t.requiredFFU,
-        t.totalAirflow,
-        t.actualACH,
-        t.fanPower
+        currentLanguage === "zh" ? "需求台數估算總風量" : "Supply at Required Count",
+        currentLanguage === "zh" ? "需求台數估算 ACH" : "Nominal ACH at Required Count",
+        currentLanguage === "zh" ? "需求台數估算功率" : "Power at Required Count"
     ];
 
     document.querySelectorAll(".result-card > span").forEach((element, index) => {
@@ -834,7 +900,7 @@ function applyLanguage() {
     if (resultUnits[2]) resultUnits[2].textContent = "ACH";
 
     document.querySelector(".calculation-panel h4").textContent = t.calculationStatus;
-    elements.calculateButton.textContent = t.calculate;
+    elements.calculateButton.textContent = trUI("Calculate & generate layout →","計算並生成配置 →");
 
     document.querySelector(".energy-results > div:nth-child(1) span").textContent = t.dailyEnergy;
     document.querySelector(".energy-results > div:nth-child(2) span").textContent = t.monthlyCost;
@@ -855,6 +921,7 @@ function applyLanguage() {
     updateCalculateButtonState();
     renderCalculationResults();
     renderCalculationMessage();
+    renderWorkspaceLanguage();
 }
 
 
@@ -892,11 +959,15 @@ elements.modelSelect.addEventListener("change", event => {
 
 [elements.electricityRate, elements.operatingHours].forEach(input => {
     input.addEventListener("input", () => {
+        invalidateEquipmentComparison();
         if (lastCalculation) {
             renderEnergyResults();
+            renderLayoutPerformance();
         }
     });
 });
+
+document.getElementById("compareModels").addEventListener("click",compareEquipmentModels);
 
 elements.calculateButton.addEventListener("click", calculatePerformance);
 
@@ -911,6 +982,8 @@ elements.languageToggle.addEventListener("click", () => {
 ========================================= */
 
 async function initializeApplication() {
+    renderEquipmentComparison();
+    renderLayoutPerformance();
     updateAPIStatus("loading");
     setPrerequisiteMessage();
     updateCalculateButtonState();
@@ -922,7 +995,8 @@ async function initializeApplication() {
             throw new TypeError("The FFU API did not return an equipment array.");
         }
 
-        equipmentList = response;
+        catalogEquipment = response;
+        equipmentList = [...catalogEquipment,...customEquipment];
 
         if (equipmentList.length === 0) {
             throw new Error("No FFU equipment records were returned by the API.");
@@ -931,7 +1005,7 @@ async function initializeApplication() {
         console.log("FFU Equipment Loaded:", equipmentList);
 
         updateAPIStatus("connected");
-        loadManufacturers();
+        loadManufacturers(selectedEquipment?.manufacturer||"");
         applyLanguage();
         setPrerequisiteMessage();
         updateCalculateButtonState();
@@ -940,14 +1014,99 @@ async function initializeApplication() {
     } catch (error) {
         console.error("Application Initialization Failed:", error);
 
-        equipmentList = [];
+        catalogEquipment = [];
+        equipmentList = [...customEquipment];
         selectedEquipment = null;
         updateAPIStatus("error");
         renderEquipmentDetails(null);
         calculationMessageMode = "apiError";
         renderCalculationMessage();
+        loadManufacturers();
+        applyLanguage();
+        setPrerequisiteMessage();
         updateCalculateButtonState();
     }
 }
 
+setupWorkspace();
 initializeApplication();
+
+function trUI(en,zh){return currentLanguage==='zh'?zh:en;}
+function uiText(key){return ui[key][currentLanguage==='zh'?1:0];}
+function refreshNavigation(){
+ const nav=document.getElementById('pageNav');if(!nav)return;
+ for(const b of nav.querySelectorAll('button')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&!selectionConfirmed||n>=5;b.setAttribute('aria-current',n===currentPage?'step':'false');}
+ for(const b of document.querySelectorAll('[data-go]:not(#pageNav button)')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&(!lastCalculation||!ceilingLayout.getSnapshot());}
+}
+function showPage(n){
+ if(n>=2&&n<=3&&!lastCalculation)return;
+ if(n===4&&!selectionConfirmed)return;
+ if(n>=5)return;
+ currentPage=n;for(let i=1;i<=6;i++)document.getElementById('page'+i).hidden=i!==n;
+ refreshNavigation();document.getElementById('pageTitle').textContent=uiText('stage'+n);
+ document.getElementById('pageDescription').textContent=n===1?getTranslation().pageDescription:trUI('Current project · shared design state','目前專案 · 共用設計資料');
+ window.scrollTo(0,0);
+}
+function renderWorkspaceLanguage(){
+ for(const el of document.querySelectorAll('[data-ui]'))el.textContent=uiText(el.dataset.ui);
+ for(const b of document.querySelectorAll('#pageNav button'))b.textContent=`0${b.dataset.go} · ${uiText('stage'+b.dataset.go)}`;
+ for(const [key,en,zh] of fields){const label=document.querySelector(`label[for="custom-${key}"]`);if(label)label.textContent=trUI(en,zh);}
+ document.getElementById('pageTitle').textContent=uiText('stage'+currentPage);
+ if(currentPage!==1)document.getElementById('pageDescription').textContent=trUI('Current project · shared design state','目前專案 · 共用設計資料');
+ renderCustomList();refreshNavigation();
+}
+function renderCompareChoices(){
+ const box=document.getElementById('compareChoices');box.replaceChildren();
+ const ordered=[...equipmentList].sort((a,b)=>Number(b.id===selectedEquipment?.id)-Number(a.id===selectedEquipment?.id));
+ for(const e of ordered){
+  const baseline=e.id===selectedEquipment?.id;
+  const label=document.createElement('label'),input=document.createElement('input'),span=document.createElement('span');
+  input.type='checkbox';input.checked=baseline||selectedCompare.has(e.id);input.disabled=baseline;
+  label.classList.toggle('comparison-baseline',baseline);
+  span.textContent=`${e.manufacturer} · ${e.model||e.id}${e.custom?trUI(' (custom)','（自訂）'):''}${baseline?trUI(' — Current project · included',' — 目前選用 · 自動納入'):''}`;
+  input.addEventListener('change',()=>{if(input.checked)selectedCompare.add(e.id);else selectedCompare.delete(e.id);comparisonRows=null;renderEquipmentComparison();[...box.querySelectorAll('input')][ordered.indexOf(e)]?.focus();});
+  label.append(input,span);box.append(label);
+ }
+}
+function renderCharts(){
+ const box=document.getElementById('comparisonCharts');box.replaceChildren();if(!comparisonRows)return;
+ for(const [key,en,zh,unit] of [['count','Placed FFUs','配置台數',''],['coverage','Filter coverage','濾網覆蓋率','%'],['ach','Nominal ACH','名目 ACH',''],['energy','Annual energy','年耗電量',' kWh'],['cost','Annual electricity cost','年電費',' NT$']]){
+ const panel=document.createElement('section');panel.className='panel';const title=document.createElement('h4');title.textContent=trUI(en,zh);panel.append(title);const max=Math.max(0,...comparisonRows.map(r=>Number.isFinite(r[key])?r[key]:0));
+ for(const r of comparisonRows){const row=document.createElement('div');row.className='chart-row';const name=document.createElement('span');name.textContent=r.name+(r.id===selectedEquipment?.id?trUI(' (Current)','（目前選用）'):'');const cell=document.createElement('div'),track=document.createElement('div'),fill=document.createElement('div'),value=document.createElement('div');track.className='chart-track';fill.className='chart-fill';value.className='chart-value';fill.style.width=`${max&&Number.isFinite(r[key])?r[key]/max*100:0}%`;value.textContent=Number.isFinite(r[key])?formatNumber(r[key],2)+unit:'—';track.append(fill);cell.append(track,value);row.append(name,cell);panel.append(row);}
+ box.append(panel);}
+}
+function applyEquipment(id){
+ const e=equipmentList.find(x=>x.id===id);if(!e)return;
+ if(lastCalculation&&selectedEquipment?.id!==id&&!window.confirm(trUI('Applying a different model regenerates the ceiling layout and discards manual edits. Continue?','更換型號會重新生成天花板配置，並清除手動編輯。繼續嗎？')))return;
+ selectedEquipment=e;loadManufacturers(e.manufacturer);loadModels(e.manufacturer,e.id);renderEquipmentDetails(e);clearCalculationAndRefresh();calculatePerformance();
+}
+function renderCustomList(){
+ const box=document.getElementById('customList');box.replaceChildren();for(const e of customEquipment){const row=document.createElement('div');row.className='custom-item';const label=document.createElement('span');label.textContent=`${e.manufacturer} · ${e.model}`;row.append(label);for(const [action,en,zh] of [['edit','Edit','編輯'],['delete','Delete','刪除']]){const b=document.createElement('button');b.className='layout-reset';b.type='button';b.textContent=trUI(en,zh);b.addEventListener('click',()=>action==='edit'?editCustom(e):deleteCustom(e));row.append(b);}box.append(row);}
+}
+function editCustom(e){
+ editingCustom=e?.id??null;const form=document.getElementById('customForm');form.reset();
+ if(e)for(const [key] of fields){let v=e[key];if(key==='airflow_min_m3h'&&e.rated_airflow_m3h!=null)v=e.catalog_airflow_min_m3h;if(key==='airflow_max_m3h'&&e.rated_airflow_m3h!=null)v=e.catalog_airflow_max_m3h;form.elements.namedItem(key).value=v??'';}
+ document.getElementById('customDetails').open=true;form.elements.namedItem('manufacturer').focus();
+}
+function persistCustom(next){
+ try{saveCustom(window.localStorage,next);}catch{document.getElementById('customStatus').textContent=trUI('Unable to save in browser storage. No changes applied.','瀏覽器儲存失敗，未套用變更。');return false;}
+ customEquipment=next;equipmentList=[...catalogEquipment,...customEquipment];selectedCompare=new Set([...selectedCompare].filter(id=>equipmentList.some(e=>e.id===id)));renderCustomList();updateAPIStatus(apiStatusMode);invalidateEquipmentComparison();return true;
+}
+function deleteCustom(e){
+ if(!window.confirm(trUI('Delete this custom FFU?','刪除此自訂設備？')))return;
+ if(!persistCustom(customEquipment.filter(x=>x.id!==e.id)))return;
+ if(editingCustom===e.id){editingCustom=null;document.getElementById('customForm').reset();}
+ if(selectedEquipment?.id===e.id){selectedEquipment=null;loadManufacturers();loadModels('');renderEquipmentDetails(null);clearCalculationAndRefresh();}else{loadManufacturers(selectedEquipment?.manufacturer||'');loadModels(selectedEquipment?.manufacturer||'',selectedEquipment?.id||'');}
+ document.getElementById('customStatus').textContent=trUI('Custom equipment deleted.','已刪除自訂設備。');
+}
+function setupWorkspace(){
+ const nav=document.getElementById('pageNav');for(let n=1;n<=6;n++){const b=document.createElement('button');b.type='button';b.dataset.go=n;nav.append(b);}
+ for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>{const n=Number(b.dataset.go);if(n===4&&lastCalculation&&ceilingLayout.getSnapshot())selectionConfirmed=true;showPage(n);});
+ const container=document.getElementById('customFields');for(const [key,en,zh,type,required] of fields){const group=document.createElement('div');group.className='form-group';const label=document.createElement('label'),input=document.createElement('input');label.htmlFor=input.id='custom-'+key;input.name=key;input.type=type;input.required=!!required;if(type==='number'){input.step='any';input.min='0';}else input.maxLength=key==='notes'?500:240;group.append(label,input);container.append(group);}
+ document.getElementById('customForm').addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget;let record;try{record=validateCustom(Object.fromEntries(new FormData(form)),editingCustom||'custom-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2)));}catch(err){const messages={required:['Required fields are missing.','缺少必填欄位。'],positive:['Numeric fields must be positive.','數值須為正數。'],efficiency:['Efficiency cannot exceed 100%.','效率不可超過100%。'],airflow:['Enter rated airflow or a valid complete range; rated flow must be within any supplied range.','請輸入額定風量或完整有效範圍；額定值須在已填範圍內。'],filter:['Filter dimensions or effective area exceed casing, or dimensions are incomplete.','濾網尺寸或有效面積超過外框，或尺寸未填完整。'],url:['Use an HTTP(S) URL.','請使用 HTTP(S) 網址。']};document.getElementById('customStatus').textContent=trUI(...(messages[err.message]||messages.required));return;}
+ const next=customEquipment.filter(x=>x.id!==record.id).concat(record);if(!persistCustom(next))return;const wasSelected=selectedEquipment?.id===record.id;if(wasSelected){selectedEquipment=record;clearCalculationAndRefresh();}loadManufacturers(selectedEquipment?.manufacturer||record.manufacturer);loadModels(selectedEquipment?.manufacturer||record.manufacturer,selectedEquipment?.id||'');if(wasSelected)renderEquipmentDetails(record);editingCustom=null;form.reset();document.getElementById('customDetails').open=false;document.getElementById('customStatus').textContent=trUI('Equipment saved. Available in model selection and comparison.','設備已儲存，可於設備選擇及比較中使用。');updateCalculateButtonState();});
+ document.getElementById('cancelCustom').addEventListener('click',()=>{editingCustom=null;document.getElementById('customForm').reset();document.getElementById('customDetails').open=false;});
+ document.getElementById('selectAllModels').addEventListener('click',()=>{selectedCompare=new Set(equipmentList.filter(e=>e.id!==selectedEquipment?.id).map(e=>e.id));comparisonRows=null;renderEquipmentComparison();});
+ document.getElementById('clearModels').addEventListener('click',()=>{selectedCompare.clear();comparisonRows=null;renderEquipmentComparison();});
+ renderWorkspaceLanguage();
+}

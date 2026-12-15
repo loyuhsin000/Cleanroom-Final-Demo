@@ -6,6 +6,36 @@ A browser-based decision-support tool for the preliminary design of a semiconduc
 
 Developed by **Lo Yu Hsin** for **Development of APP in A/E/C Industries**.
 
+## Problem and context
+
+In a semiconductor FAB, the cleanroom is supplied through fan filter units (FFUs) that cover a large share of the ceiling. Their number sets the air change rate (ACH), the fan energy and how much ceiling is left, while the space above the ceiling is shared by steel trusses, make-up air units, dry cooling coils, ducts and process piping. These decisions depend on each other, but in practice they are checked in separate tools:
+
+1. FFU count in a spreadsheet (volume × ACH)
+2. Ceiling grid drawn in CAD
+3. Structure and MEP re-modelled in Revit
+4. Clash detection in Navisworks, late in the process
+
+Data is typed again at each step, energy is not compared alongside the layout, and a clash found at step 4 sends the design back to steps 1–2.
+
+**Proposed intervention:** one browser app that keeps sizing, layout, energy, 3D coordination and clash management in a single design state, moves clash checking into the schematic stage, compares design scenarios and hands the result to BIM tools as IFC.
+
+## Target user
+
+Architecture and MEP designers, and design students, in the early (schematic) design stage of a semiconductor cleanroom, before a full BIM model exists.
+
+## Task: input, processing, output
+
+> **Given** a FAB geometry, a target air change rate and an FFU catalog, **the system** sizes and lays out the FFUs, builds a 3D coordination model with MEP routes, detects and tracks clashes and compares design scenarios, **and produces** energy estimates, a clash record, a scenario ranking and an export package (JSON, CSV, IFC, OBJ, PNG).
+
+| Input | Processing | Output |
+|---|---|---|
+| FAB geometry (room size, clear height, raised floor, trusses, deck) | FFU sizing and energy | FFU count, ACH, filter coverage, fan power, annual kWh and NT$ |
+| Target ACH | Automatic and manual ceiling layout | Editable 2D ceiling layout |
+| FFU catalog (Google Sheets via Apps Script) or custom models | Equipment comparison | Model comparison table |
+| Operating hours, electricity rate | 3D model generation from the layout | 3D coordination model and section |
+| MEP routes (17 system types, demo set or drawn) | Voxel clash detection, guided repair, re-check | Clash list, statuses, progress, history, opening requests |
+| Saved project file (JSON) | Scenario comparison and weighted score | Scenario table, charts, ranking; ZIP export; printed summary |
+
 ## Workflow
 
 The app is one page with six stages. The pages share one design state; later pages unlock once the earlier steps are done. The interface switches between English and Traditional Chinese.
@@ -20,6 +50,23 @@ The app is one page with six stages. The pages share one design state; later pag
 | 06 | Results & Export | Download the export package (ZIP), save or import the project file and print a summary report. |
 
 Page 04 opens after the equipment is confirmed on page 03. After a recalculation, the equipment is confirmed again and MEP routes and clash results on page 04 should be checked again.
+
+### Workflow diagram (as built)
+
+```mermaid
+flowchart LR
+  P1["01 Project configuration<br/>geometry, ACH, FFU, tariff"] --> P2["02 FFU layout & performance<br/>count, energy, 2D plan"]
+  P2 --> P3["03 Equipment comparison<br/>compare, confirm"]
+  P3 --> P4["04 3D coordination<br/>model, MEP, clashes"]
+  P4 -->|run → repair → re-check| P4
+  P4 --> P5["05 Scenario comparison"]
+  P5 --> P6["06 Results & export"]
+  P6 -. import project.json .-> P1
+  P1 -. "invalid size or ACH ≤ 0" .-> E1["Calculate disabled<br/>with a message"]
+  API["FFU catalog request"] -. "HTTP error / offline" .-> E2["Connection Error status;<br/>custom FFUs still work"]
+  P1 -. "inputs changed" .-> E3["Page 04 locked until the<br/>equipment is confirmed again"]
+  P6 -. "invalid / other-version file" .-> E4["Import rejected<br/>with one reason"]
+```
 
 ## Quick start
 
@@ -106,6 +153,89 @@ In the IFC file, MEP routes are grouped as `IfcSystem` with route properties (`P
 
 **Project import** restores room geometry, target ACH, energy inputs, the FFU model and saved scenarios, then recalculates. Manual FFU edits, MEP routes and openings are stored in the file but are not restored. Files from other programs or other versions are rejected with a reason.
 
+## Architecture
+
+The app is a static client-side application. All processing runs in the browser; the only external service is the FFU catalog.
+
+```mermaid
+flowchart LR
+  subgraph Client["Client: browser (GitHub Pages)"]
+    UI["Interface & page flow<br/>index.html, style.css, app.js, workspace-copy.js"]
+    ENG["Engineering<br/>engineering, fab-geometry, placement-engine,<br/>ceiling-layout, custom-equipment"]
+    M3D["3D model & MEP<br/>model-3d, spatial-renderer (WebGL),<br/>equipment-editor, mep-routing, mep-ui"]
+    CL["Clash management<br/>clash-engine, clash-repair, floor-opening,<br/>clash-log, clash-ui"]
+    OUT["Decision & output<br/>scenario, scenario-ui, project-file,<br/>model-export, zip, export-ui"]
+    LS[("localStorage<br/>scenarios, custom FFUs")]
+    API["api.js"]
+  end
+  GAS["Google Apps Script<br/>REST endpoint (JSON)"]
+  GS[("Google Sheets<br/>FFU database, 15 models")]
+  FILES["ZIP: JSON, CSV, IFC, OBJ, PNG<br/>→ Revit, Navisworks, SketchUp, Excel"]
+  API -->|HTTP GET| GAS --> GS
+  OUT --> FILES
+  OUT <--> LS
+```
+
+### Data flow
+
+Each stage passes one data object to the next. Repairs and project imports loop back.
+
+```mermaid
+flowchart LR
+  IN["Inputs<br/>geometry, targetACH, energy, FFU record"] --> SZ["Sizing result<br/>count, airflow, ACH, power, kWh, NT$"]
+  SZ --> LY["Layout snapshot<br/>grid, FFU cells, centres (m)"]
+  LY --> WM["World model<br/>boxes + members (m)"]
+  WM --> RT["MEP routes<br/>segments, bends, clearance"]
+  RT --> CR["Clash report<br/>hard, clearance, junction, accepted"]
+  CR --> LOG["Clash log<br/>items, status, method, progress, history"]
+  LOG --> SC["Scenario snapshot<br/>frozen inputs + 16 metrics"]
+  SC --> EX["Exporters<br/>project.json, CSV, IFC, OBJ, PNG → ZIP"]
+  CR -. "repair applied → re-run" .-> RT
+  EX -. "import project.json → recalculate" .-> IN
+```
+
+### Runtime sequence: clash detection, repair and re-check
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant UI as clash-ui
+  participant E as clash-engine
+  participant R as clash-repair
+  participant L as clash-log
+  U->>UI: Run clash detection
+  UI->>E: analyze(model, routes, voxel size, FFU reserve)
+  Note over E: sparse voxel index → exact tests → classify
+  E-->>UI: clash report
+  UI->>L: reconcile(report) → baseline items
+  U->>UI: Resolve item
+  UI->>R: candidate detours
+  R->>E: trial analysis per candidate
+  R-->>UI: ranked candidates → local 3D preview
+  alt no candidate (bend)
+    U->>UI: edit waypoints
+  else repair adds clashes
+    UI->>U: confirmation required
+  end
+  U->>UI: Apply
+  UI->>E: re-run analysis with updated route
+  E-->>L: reconcile: resolved only if not found again; new clashes counted as created
+  L-->>U: completion dialog (before → after, progress)
+```
+
+## Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Front end | HTML, CSS, vanilla JavaScript ES modules | No build step or framework; runs as-is on GitHub Pages |
+| 3D viewer | Own WebGL renderer with depth buffer | No external library; correct occlusion (the earlier Canvas version sorted faces wrongly) |
+| Data service | Google Sheets + Google Apps Script (REST, JSON) | Catalog editable without code; no server to run; no secret key in the client |
+| Clash engine | Sparse voxel broad phase + exact narrow phase | Voxels keep the search fast; exact box, separating-axis and circle tests remove false positives |
+| Persistence | localStorage + project.json | No account needed; the JSON file is the complete, re-importable record |
+| BIM exchange | IFC2x3 + OBJ, ZIP written in the browser | .rvt / .nwd are closed formats; IFC2x3 opens in Revit, Navisworks and SketchUp Pro |
+| Testing | Node.js test runner, headless Chrome, IfcOpenShell | Automated checks without extra packages; IFC validated independently |
+| Version control | Git: branch `Final-Development`, tag `v0.2-technical-review`, merged to `main` | Development kept separate from the published site until release |
+
 ## Project structure
 
 | Path | Role |
@@ -137,7 +267,7 @@ In the IFC file, MEP routes are grouped as `IfcSystem` with route properties (`P
 
 No build step and no external JavaScript libraries are used.
 
-## Assumptions and limits
+## Known limitations
 
 - Results are preliminary estimates from catalog data. They are not CFD, cleanliness certification, ISO classification, hydraulic, structural or code verification.
 - Reference ranges (25–30 % filter coverage, 60–90 ACH, 0.45 m/s FFU face velocity) are guidance, not compliance thresholds. Coverage uses the filter outer dimensions, because the catalog does not give the effective media area.
@@ -145,6 +275,45 @@ No build step and no external JavaScript libraries are used.
 - Structural members, process tools, MAU/DCC, utility equipment and MEP routes are schematic. Equipment counts and positions are illustrative, not calculated capacities.
 - Clash counts are envelope pairs and tracked items, not certified physical incidents. Opening sizes and tolerances are schematic.
 - Saved scenarios and custom equipment are stored in this browser only. The clash record is kept for the current session and exported in the ZIP.
+
+- Import restores level A only: room geometry, target ACH, energy inputs, FFU model and scenarios. Manual FFU edits, MEP routes and openings are stored in project.json but not restored.
+- MEP routes are not routed around obstacles automatically, and ducts and pipes are not sized.
+- `model.ifc` is validated with IfcOpenShell; opening it in Revit, Navisworks and SketchUp has to be confirmed on a computer with that software.
+
+## Future development
+
+- Restore level B: manual FFU edits, MEP routes and openings from project.json
+- Automatic obstacle-avoiding routing (A* search on the voxel grid)
+- Duct and pipe sizing from airflow and pressure drop
+- IFC4 export and a tested Revit / Navisworks round trip
+- Shared projects on a server for team use
+
+## AI / agent development
+
+**AI tools used**
+
+| Tool | Used for |
+|---|---|
+| ChatGPT | Stage 3 plan, six-stage specification, step list (STEP 00–11), Git branch and tag procedure, STEP 01 structural research |
+| Claude (agent) | Code for STEP 01–10, unit and browser tests, debugging, IFC/OBJ writers, README, diagrams and the final presentation |
+
+**Division of work.** I set the scope and the order of the steps and made the design decisions: a FAB-level steel-truss model, restore level A before B, adding IFC and OBJ export, and the visual changes (card style, softer scenario colours, wording). AI wrote the implementation, the algorithms (voxel clash detection, IFC encoding, ZIP), the tests and first drafts of text. Every step followed the same loop: agree the specification → AI writes code → I test in VS Code Live Server → report problems with screenshots → fix → I commit and push → verify on GitHub Pages. Problems I found in my own testing included 3D repair candidates that could not be clicked, an exported 2D image that did not match the app, and colours that were too bright.
+
+**Significant AI error: beam sizing (STEP 01)**
+
+- *What the AI proposed:* ChatGPT generated an RC beam-and-column grid for the whole cleanroom: 8 m column spacing, beam depth = span / 10, beam width = depth / 2 and a 15 cm slab (40 × 80 cm beams), presented as an automatic estimate.
+- *How it was found:* I asked whether these numbers apply to a high-tech semiconductor fab, where the production level should not have columns every 8 m.
+- *How it was verified:* Taiwan's concrete structure design code (建築物混凝土結構設計規範), table 9.3.1.1, gives minimum beam depths of L/16, L/18.5, L/21 and L/8, so L/10 is not a code value. 栗正暐 & 黃宣諭 (2019) describe fabs with long-span steel trusses of 25–50 m above the production level and RC waffle slabs below.
+- *How it was fixed:* the app was restricted to the FAB level and rebuilt on a long-span steel-truss model with editable member sizes. The L/10 formula was removed, and every structural value is labelled an assumption, not a structural design.
+
+**Further AI errors caught during development**
+
+| AI error | How it was found | Fix |
+|---|---|---|
+| Clash progress counted a clash removed by Undo as "resolved" (33 %) | Browser test of repair → undo, checked against the item list | "Reverted" items are excluded from progress; unit test added |
+| A model with no power or coverage data scored 100 and ranked first | Comparing scenarios with a KLC model, score recomputed by hand | Only criteria that every scenario has are scored; excluded ones are listed |
+| The exported ceiling PNG did not look like the app | I compared the PNG with the screen | Line-width and layer-visibility styles copied into the export; checked side by side |
+| AI reported a bug in the energy-input message that did not exist | Re-reading the code: the test had left ACH at −10 | Report withdrawn; each test case isolated |
 
 ## Reference
 

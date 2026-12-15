@@ -1,3 +1,6 @@
+import {SYSTEMS} from './mep-routing.js';
+import {setupEquipmentEditor} from './equipment-editor.js';
+import {setupMEP} from './mep-ui.js';
 import {createSpatialRenderer} from './spatial-renderer.js';
 // STEP 05: shared world coordinates in metres, Z=0 structural floor.
 // Schematic envelopes only; no collision certification or duct routing here.
@@ -29,19 +32,22 @@ export function buildSpatialModel(g, layout, equipment, options={}) {
  box('clean-base','context',0,0,-clean-.15,L,W,.15);
  box('utility-base','context',0,0,-clean-utility-.15,L,W,.15);
  for(const x of [0,L*.5,L-.35])for(const y of [0,W-.35])box(`sub-post-${x}-${y}`,'context',x,y,-clean-utility,.35,.35,clean+utility);
- const shaftW=Math.min(1.2,W*.12),shaftT=.12;
+ const shaftW=Number(options.shaftWidth)>=.5&&Number(options.shaftWidth)<=10?Number(options.shaftWidth):3,shaftT=.12;
  for(const y of [-shaftW,W]){
-  box('shaft-wall-'+y,'return',0,y,-clean,L,shaftT,g.floorToFloor+clean);
-  box('shaft-end-a-'+y,'return',0,y,-clean,shaftT,shaftW,g.floorToFloor+clean);
-  box('shaft-end-b-'+y,'return',L-shaftT,y,-clean,shaftT,shaftW,g.floorToFloor+clean);
-  box('dcc-'+y,'hvac',L*.12,y+.15,z.ceiling+.4,L*.18,Math.max(.1,shaftW-.3),Math.min(1.8,Math.max(.2,g.overhead-.5)));
+  const outer=y<0?y:y+shaftW-shaftT;
+  box('shaft-wall-'+y,'chaseWalls',0,outer,-clean,L,shaftT,g.floorToFloor+clean);
+  box('shaft-base-'+y,'return',0,y,-clean-.15,L,shaftW,.15);
+  box('shaft-end-a-'+y,'chaseWalls',0,y,-clean,shaftT,shaftW,g.floorToFloor+clean);
+  box('shaft-end-b-'+y,'chaseWalls',L-shaftT,y,-clean,shaftT,shaftW,g.floorToFloor+clean);
+  box('dcc-'+(y<0?'left':'right'),'hvac',L*.12,y<0?-.45:W,z.ceiling+.4,L*.18,.45,Math.min(1.8,Math.max(.2,g.overhead-.5)));
  }
- const phL=L*.42,phW=W*.6,phX=L*.08,phY=W*.2;
+ // Centered MAU with a lateral outlet; no default downward penetration.
+ const phL=L*.42,phW=W*.32,phX=(L-phL)/2,phY=(W-phW)/2;
+ const ml=phL*.62,mw=phW*.65,mx=(L-ml)/2,my=(W-mw)/2;
  box('pent-platform','context',phX,phY,g.floorToFloor,phL,phW,.15);
  box('pent-roof','contextRoof',phX,phY,g.floorToFloor+pent-.15,phL,phW,.15);
- box('pent-wall','contextRoof',phX,phY+phW-.12,g.floorToFloor+.15,phL,.12,pent-.3);
- box('mau-example','hvac',phX+phL*.08,phY+phW*.15,g.floorToFloor+.15,phL*.62,phW*.25,Math.min(2,pent-.4));
- box('ahu-example','hvac',phX+phL*.72,phY+phW*.55,g.floorToFloor+.15,phL*.2,phW*.25,Math.min(1.6,pent-.4));
+ box('pent-wall','contextRoof',phX,phY,g.floorToFloor+.15,phL,Math.min(.12,phW/5),pent-.3);
+ box('mau-example','hvac',mx,my,g.floorToFloor+.15,ml,mw,Math.min(2,pent-.4));
  for(let i=0;i<3;i++){
   box('pump-'+i,'utility',L*(.15+i*.28),W*.22,-clean-utility,L*.10,W*.13,Math.min(1.3,utility*.4));
   box('scrubber-'+i,'utility',L*(.15+i*.28),W*.62,-clean-utility,L*.08,W*.12,Math.min(2.6,utility*.65));
@@ -75,48 +81,58 @@ export function buildSpatialModel(g, layout, equipment, options={}) {
   box('efem-'+i,'tools',t.efem.x,t.efem.y,z.finishedFloor,t.efem.length,t.efem.width,1.8);
   box('foup-'+i,'foup',t.foup.x,t.foup.y,z.finishedFloor+1.35,t.foup.length,t.foup.width,.35);
  }
- const schematicCounts={mau:boxes.filter(b=>b.id==='mau-example').length,ahu:boxes.filter(b=>b.id==='ahu-example').length,dcc:boxes.filter(b=>b.id.startsWith('dcc-')).length,pumps:boxes.filter(b=>b.id.startsWith('pump-')).length,scrubbers:boxes.filter(b=>b.id.startsWith('scrubber-')).length};
+ for(const b of boxes.filter(b=>b.layer==='hvac')){b.equipmentType=b.id.startsWith('mau')?'MAU':'DCC';b.outlet=b.equipmentType==='MAU'?'+Y':b.id==='dcc-left'?'+Y':'-Y';b.rotation=0;}
+ if(options.equipmentOverrides){for(let i=boxes.length-1;i>=0;i--)if(boxes[i].layer==='hvac')boxes.splice(i,1);boxes.push(...options.equipmentOverrides);}
+ const schematicCounts={mau:boxes.filter(b=>b.equipmentType==='MAU').length,dcc:boxes.filter(b=>b.equipmentType==='DCC').length,pumps:boxes.filter(b=>b.id.startsWith('pump-')).length,scrubbers:boxes.filter(b=>b.id.startsWith('scrubber-')).length};
  return {boxes,members,schematicCounts,length:L,width:W,height:g.floorToFloor,ffuHeight:height,assumedHeight:assumed,ffuCount:layout.positions.length,ceiling:z.ceiling,belowTruss:g.belowTruss, penthouse:pent,cleanSub:clean,utilitySub:utility,shaftWidth:shaftW};
 }
 export function sliceBoxes(model,axis,at){const a=axis==='X'?0:1;return model.boxes.filter(b=>b.min[a]<=at&&b.max[a]>=at);}
-const palette={raised:'#a9bbc1',pedestals:'#78929e',panels:'#aabdc4',context:'#657e8c',contextRoof:'#8197a0',return:'#486c79',hvac:'#bca16b',utility:'#718ba4',floor:'#607b89',deck:'#8299a7',structure:'#9bb5c4',grid:'#527581',ffu:'#65d3c0',tools:'#56758b',foup:'#d8ad63'};
-const labels={raised:['Raised floor panels','高架地板面板'],pedestals:['Raised floor supports','高架地板支撐腳'],panels:['Metal ceiling panels','金屬天花板面板'],context:['Sub-FAB / penthouse structure','上下層結構'],contextRoof:['Penthouse roof / wall','屋突屋頂／牆'],return:['Return shafts','回風夾道'],hvac:['MAU / AHU / DCC (schematic)','MAU／AHU／DCC（示意）'],utility:['Utility equipment (schematic)','下層廠務設備（示意）'],floor:['Floor / waffle ribs','地板／格子樑示意'],deck:['Upper deck','上方樓板'],structure:['Steel truss','鋼構桁架'],grid:['Ceiling grid','天花板骨架'],ffu:['FFU','FFU'],tools:['Tools / EFEM','製程機台／EFEM'],foup:['FOUP','FOUP']};
+const palette={raised:'#a9bbc1',pedestals:'#78929e',panels:'#aabdc4',context:'#657e8c',contextRoof:'#8197a0',return:'#486c79',chaseWalls:'#486c79',hvac:'#bca16b',utility:'#718ba4',floor:'#607b89',deck:'#8299a7',structure:'#9bb5c4',grid:'#527581',ffu:'#65d3c0',tools:'#56758b',foup:'#d8ad63'};
+const labels={raised:['Raised floor panels','高架地板面板'],pedestals:['Raised floor supports','高架地板支撐腳'],panels:['Metal ceiling panels','金屬天花板面板'],context:['Sub-FAB / penthouse structure','上下層結構'],contextRoof:['Penthouse roof / wall','屋突屋頂／牆'],return:['Return chase base','回風夾道底板'],chaseWalls:['Chase walls','回風夾道牆面'],hvac:['MAU / DCC (schematic)','MAU／DCC（示意）'],utility:['Utility equipment (schematic)','下層廠務設備（示意）'],floor:['Floor / waffle ribs','地板／格子樑示意'],deck:['Upper deck','上方樓板'],structure:['Steel truss','鋼構桁架'],grid:['Ceiling grid','天花板骨架'],ffu:['FFU','FFU'],tools:['Tools / EFEM','製程機台／EFEM'],foup:['FOUP','FOUP']};
+for(const [key,s] of Object.entries(SYSTEMS)){palette['mep-'+key]=s.color;labels['mep-'+key]=s.name;}
 export function setupSpatialView(root,getState){
  const $=id=>root.querySelector('#'+id), canvas=$('spatialCanvas'), section=$('spatialSection'), sc=section.getContext('2d');
  let renderer=null,meshKey=null;try{renderer=createSpatialRenderer(canvas);}catch(e){console.warn(e);}
  let model=null,lang='en',yaw=-.65,pitch=.55,zoom=1,drag=null;
- const presets={full:['floor','raised','pedestals','panels','structure','grid','ffu','tools','foup','context','return','hvac','utility'],detail:['floor','raised','pedestals','panels','structure','grid','ffu','tools','foup'],mep:['structure','grid','ffu','hvac'],ceiling:['panels','grid','ffu']};
+ const presets={full:['floor','raised','pedestals','panels','structure','grid','ffu','tools','foup','context','return','hvac','utility'],detail:['floor','raised','pedestals','panels','structure','grid','ffu','tools','foup'],mep:['structure','grid','ffu','hvac'],ceiling:['panels','grid','ffu'],subfab:['mep-cws','mep-cwr','mep-exhaust','mep-fire','mep-tray']};
+ const mepLayers=Object.keys(SYSTEMS).map(k=>'mep-'+k);presets.full.push(...mepLayers);presets.mep.push(...mepLayers);presets.detail.push(...mepLayers);presets.subfab.push(...mepLayers.filter(k=>!presets.subfab.includes(k)));
  const active=new Set(presets.full);
+ let overrides=null,geometryKey=null;
+ const mep=setupMEP(root,routes=>{if(!model)return;model.boxes=model.boxes.filter(b=>!b.routeId).concat(routes.flatMap(r=>r.boxes));meshKey=null;draw();});
+ const equipmentEditor=setupEquipmentEditor(root,items=>{overrides=items;refresh(lang);});
  const full=()=>$('spatialMode').value==='full';
- const bounds=()=>full()?[-model.cleanSub-model.utilitySub-.15,model.height+model.penthouse]:[-.65,model.height];
- const visible=b=>active.has(b.layer)&&(full()||(!['context','contextRoof','utility','return'].includes(b.layer)&&b.min[2]<model.height&&b.max[2]>=-.65));
- function applyPreset(){active.clear();for(const k of presets[$('spatialMode').value])active.add(k);for(const el of $('spatialLayers').querySelectorAll('input'))el.checked=active.has(el.dataset.key);zoom=1;if($('spatialMode').value==='ceiling')pitch=.95;draw();}
+ const subfab=()=>$('spatialMode').value==='subfab';
+ const bounds=()=>subfab()?[-model.cleanSub-model.utilitySub-.15,0]:full()?[-model.cleanSub-model.utilitySub-.15,model.height+model.penthouse]:[-.65,model.height];
+ const inView=b=>(subfab()?b.min[2]<0:full()||(!['context','contextRoof','utility','return','chaseWalls'].includes(b.layer)&&b.min[2]<model.height&&b.max[2]>=-.65));
+ const visible=b=>active.has(b.layer)&&inView(b);
+ function syncLegend(){const available=new Set(model.boxes.filter(inView).map(b=>b.layer));for(const m of model.members)if(!subfab()||Math.min(m.a[2],m.b[2])<0)available.add(m.layer);for(const el of $('spatialLayers').querySelectorAll('input')){const key=el.dataset.key,exists=available.has(key);el.disabled=!exists;el.checked=exists&&active.has(key);el.closest('label').classList.toggle('legend-unavailable',!exists);el.closest('label').title=exists?'':tr('No geometry in this view','目前視圖尚無此構件或管線');}}
+ function applyPreset(){active.clear();for(const k of presets[$('spatialMode').value])active.add(k);for(const el of $('spatialLayers').querySelectorAll('input'))el.checked=active.has(el.dataset.key);zoom=1;if($('spatialMode').value==='ceiling')pitch=.95;if(subfab())pitch=-.65;draw();}
  $('spatialMode').addEventListener('change',applyPreset);
- for(const id of ['pentHeight','cleanSubHeight','utilitySubHeight'])$(id).addEventListener('change',()=>refresh(lang));
+ for(const id of ['pentHeight','cleanSubHeight','utilitySubHeight','shaftWidth'])$(id).addEventListener('change',()=>refresh(lang));
  const tr=(a,b)=>lang==='zh'?b:a;
- for(const key of Object.keys(labels)){const label=document.createElement('label'),input=document.createElement('input'),span=document.createElement('span');input.type='checkbox';input.dataset.key=key;input.checked=active.has(key);span.dataset.layer=key;label.append(input,span);$('spatialLayers').append(label);input.addEventListener('change',()=>{input.checked?active.add(key):active.delete(key);draw();});}
+ for(const key of Object.keys(labels)){const label=document.createElement('label'),input=document.createElement('input'),span=document.createElement('span');input.type='checkbox';input.dataset.key=key;input.checked=active.has(key);span.dataset.layer=key;const swatch=document.createElement('i');swatch.className='spatial-swatch';swatch.style.backgroundColor=palette[key];swatch.setAttribute('aria-hidden','true');label.append(input,swatch,span);$(key.startsWith('mep-')?'legendMEP':'legendStructure').append(label);input.addEventListener('change',()=>{input.checked?active.add(key):active.delete(key);draw();});}
  const axis=()=>$('sectionAxis').value;
- function syncRange(reset=false){const max=axis()==='X'?model.length:model.width;const s=$('sectionPosition');s.max=max;if(reset)s.value=max/2;else s.value=Math.min(max,Number(s.value));}
+ function syncRange(reset=false){const max=axis()==='X'?model.length:model.width;const s=$('sectionPosition');s.min=axis()==='Y'?-model.shaftWidth:0;s.max=max+(axis()==='Y'?model.shaftWidth:0);if(reset)s.value=max/2;else s.value=Math.max(Number(s.min),Math.min(Number(s.max),Number(s.value)));}
  function paint(c,w,h){c.fillStyle='#101c25';c.fillRect(0,0,w,h);}
- function draw(){if(!model)return;const {length:L,width:W}=model;const [lo,hi]=bounds();
+ function draw(){if(!model)return;syncLegend();const {length:L,width:W}=model;const [lo,hi]=bounds();
   const at=Number($('sectionPosition').value),a=axis()==='X'?0:1;
-  const cut=a===0?[[at,0,lo],[at,W,lo],[at,W,hi],[at,0,hi]]:[[0,at,lo],[L,at,lo],[L,at,hi],[0,at,hi]];
-  if(renderer){const key=$('spatialMode').value+':'+[...active].sort().join(',');if(meshKey!==key){renderer.upload(model.boxes.filter(visible),model.members.filter(m=>active.has(m.layer)),palette);meshKey=key;}const ceilingOnly=$('spatialMode').value==='ceiling'&&[...active].every(k=>['panels','grid','ffu'].includes(k));
+  const cut=a===0?[[at,-model.shaftWidth,lo],[at,W+model.shaftWidth,lo],[at,W+model.shaftWidth,hi],[at,-model.shaftWidth,hi]]:[[0,at,lo],[L,at,lo],[L,at,hi],[0,at,hi]];
+  if(renderer){const key=$('spatialMode').value+':'+[...active].sort().join(',');if(meshKey!==key){renderer.upload(model.boxes.filter(visible),model.members.filter(m=>active.has(m.layer)&&(!subfab()||Math.min(m.a[2],m.b[2])<0)),palette);meshKey=key;}const ceilingOnly=$('spatialMode').value==='ceiling'&&[...active].every(k=>['panels','grid','ffu'].includes(k));
    renderer.draw({L,W,lo:ceilingOnly?model.ceiling-.05:lo,hi:ceilingOnly?model.ceiling+model.ffuHeight:hi,yaw,pitch,zoom,shaftWidth:ceilingOnly?0:model.shaftWidth,cut:ceilingOnly?null:cut});}
   drawSection(at,a);$('sectionValue').textContent=`${axis()} = ${at.toFixed(2)} m`;
  }
  function drawSection(at,a){const w=section.width,h=section.height;paint(sc,w,h);const span=a===0?model.width:model.length,other=1-a,[lo,hi]=bounds(),s=Math.min((w-180)/(span+2*model.shaftWidth),(h-70)/(hi-lo));const x=v=>45+(w-180-span*s)/2+v*s,y=v=>h-38-(v-lo)*s;sc.strokeStyle='#8ba6b5';sc.strokeRect(x(0),y(hi),span*s,(hi-lo)*s);sc.fillStyle='#c1d6e0';sc.font='13px sans-serif';sc.fillText(`${span.toFixed(2)} m`,x(span/2)-20,h-10);sc.fillText('Z = 0',5,y(0));
   for(const b of sliceBoxes(model,axis(),at)){if(!visible(b))continue;sc.fillStyle=palette[b.layer];sc.fillRect(x(b.min[other]),y(b.max[2]),(b.max[other]-b.min[other])*s,(b.max[2]-b.min[2])*s);}
-  for(const m of model.members){if(!active.has(m.layer))continue;const d=m.b[a]-m.a[a];sc.strokeStyle=palette[m.layer];sc.fillStyle=palette[m.layer];sc.lineWidth=Math.max(1,m.size*s);if(Math.abs(d)<1e-9){if(Math.abs(at-m.a[a])<=m.size/2){sc.beginPath();sc.moveTo(x(m.a[other]),y(m.a[2]));sc.lineTo(x(m.b[other]),y(m.b[2]));sc.stroke();}}else{const t=(at-m.a[a])/d;if(t>=0&&t<=1){const u=m.a[other]+t*(m.b[other]-m.a[other]),z=m.a[2]+t*(m.b[2]-m.a[2]);sc.fillRect(x(u)-sc.lineWidth/2,y(z)-sc.lineWidth/2,sc.lineWidth,sc.lineWidth);}}}
-  sc.setLineDash([5,4]);sc.strokeStyle='#6edac7';sc.lineWidth=1;sc.beginPath();sc.moveTo(x(0),y(model.ceiling));sc.lineTo(x(span),y(model.ceiling));sc.stroke();sc.setLineDash([]);sc.fillStyle='#c1d6e0';sc.fillText(`Z = ${model.ceiling.toFixed(2)} m`,x(0),y(model.ceiling)-7);
+  for(const m of model.members){if(!active.has(m.layer)||(subfab()&&Math.min(m.a[2],m.b[2])>=0))continue;const d=m.b[a]-m.a[a];sc.strokeStyle=palette[m.layer];sc.fillStyle=palette[m.layer];sc.lineWidth=Math.max(1,m.size*s);if(Math.abs(d)<1e-9){if(Math.abs(at-m.a[a])<=m.size/2){sc.beginPath();sc.moveTo(x(m.a[other]),y(m.a[2]));sc.lineTo(x(m.b[other]),y(m.b[2]));sc.stroke();}}else{const t=(at-m.a[a])/d;if(t>=0&&t<=1){const u=m.a[other]+t*(m.b[other]-m.a[other]),z=m.a[2]+t*(m.b[2]-m.a[2]);sc.fillRect(x(u)-sc.lineWidth/2,y(z)-sc.lineWidth/2,sc.lineWidth,sc.lineWidth);}}}
+  if(!subfab()){sc.setLineDash([5,4]);sc.strokeStyle='#6edac7';sc.lineWidth=1;sc.beginPath();sc.moveTo(x(0),y(model.ceiling));sc.lineTo(x(span),y(model.ceiling));sc.stroke();sc.setLineDash([]);sc.fillStyle='#c1d6e0';sc.fillText(`Z = ${model.ceiling.toFixed(2)} m`,x(0),y(model.ceiling)-7);}
   // Labels occupy a separate right-hand margin, away from cut geometry.
-  const bands=full()?[[model.height,hi,tr('PENTHOUSE','屋突機房')],[model.ceiling,model.height,tr('MEZZ.','機電夾層')],[0,model.ceiling,'FAB'],[-model.cleanSub,0,tr('CLEAN SUB-FAB','潔淨回風層')],[lo,-model.cleanSub,tr('UTILITY SUB-FAB','廠務層')]]:[[model.ceiling,model.height,tr('MEZZ.','機電夾層')],[0,model.ceiling,'FAB']];
+  const bands=subfab()?[[ -model.cleanSub,0,tr('CLEAN SUB-FAB','潔淨回風層')],[lo,-model.cleanSub,tr('UTILITY SUB-FAB','廠務層')]]:full()?[[model.height,hi,tr('PENTHOUSE','屋突機房')],[model.ceiling,model.height,tr('MEZZ.','機電夾層')],[0,model.ceiling,'FAB'],[-model.cleanSub,0,tr('CLEAN SUB-FAB','潔淨回風層')],[lo,-model.cleanSub,tr('UTILITY SUB-FAB','廠務層')]]:[[model.ceiling,model.height,tr('MEZZ.','機電夾層')],[0,model.ceiling,'FAB']];
   sc.font='11px sans-serif';for(const [bottom,top,label] of bands){sc.fillStyle='#b9d2dc';sc.fillText(label,x(span)+model.shaftWidth*s+8,y((bottom+top)/2));}
 
  }
- function refresh(language){lang=language;const state=getState();if(!state)return;model=buildSpatialModel(...state,{penthouse:$('pentHeight').value,cleanSub:$('cleanSubHeight').value,utilitySub:$('utilitySubHeight').value});for(const id of ['pentHeight','cleanSubHeight','utilitySubHeight'])$(id).value=model[{pentHeight:'penthouse',cleanSubHeight:'cleanSub',utilitySubHeight:'utilitySub'}[id]];for(const span of root.querySelectorAll('[data-layer]'))span.textContent=tr(...labels[span.dataset.layer]);for(const el of root.querySelectorAll('[data-spatial-en]'))el.textContent=tr(el.dataset.spatialEn,el.dataset.spatialZh);$('spatialInfo').textContent=tr(`${model.ffuCount} FFUs · casing height ${model.ffuHeight.toFixed(3)} m (${model.assumedHeight?'assumed':'catalog'}) · ceiling Z ${model.ceiling.toFixed(2)} m · schematic only`,`${model.ffuCount} 台 FFU · 本體高度 ${model.ffuHeight.toFixed(3)} m（${model.assumedHeight?'假設':'型錄'}）· 天花板標高 ${model.ceiling.toFixed(2)} m · 示意模型`);const n=model.schematicCounts;$('schematicEquipmentInfo').textContent=tr(`Illustrative equipment in full model (not sized): MAU ${n.mau}, AHU ${n.ahu}, DCC ${n.dcc}, vacuum pumps ${n.pumps}, scrubbers ${n.scrubbers}. Counts and dimensions are schematic only; not a capacity or redundancy calculation. Only the FFU count follows the actual layout.`,`完整模型的示意設備（未選型計算）：MAU ${n.mau} 台、AHU ${n.ahu} 台、DCC ${n.dcc} 組、真空泵 ${n.pumps} 台、洗滌設備 ${n.scrubbers} 台。數量與尺寸僅為示意，未驗證容量或備援；僅 FFU 台數依實際配置。`);meshKey=null;if(!renderer)$('spatialInfo').textContent+=tr(' · WebGL unavailable; section remains usable.',' · WebGL 無法使用；仍可查看剖面。');syncRange();draw();}
+ function refresh(language){lang=language;const state=getState();if(!state)return;const key=JSON.stringify([state[0].length,state[0].width,state[0].floorToFloor,state[0].z.ceiling,Number($('pentHeight').value),Number($('cleanSubHeight').value),Number($('utilitySubHeight').value),Number($('shaftWidth').value)]);if(geometryKey!==null&&geometryKey!==key)overrides=null;geometryKey=key;model=buildSpatialModel(...state,{penthouse:$('pentHeight').value,cleanSub:$('cleanSubHeight').value,utilitySub:$('utilitySubHeight').value,shaftWidth:$('shaftWidth').value,equipmentOverrides:overrides});for(const id of ['pentHeight','cleanSubHeight','utilitySubHeight'])$(id).value=model[{pentHeight:'penthouse',cleanSubHeight:'cleanSub',utilitySubHeight:'utilitySub'}[id]];for(const span of root.querySelectorAll('[data-layer]'))span.textContent=tr(...labels[span.dataset.layer]);for(const el of root.querySelectorAll('[data-spatial-en]'))el.textContent=tr(el.dataset.spatialEn,el.dataset.spatialZh);$('spatialInfo').textContent=tr(`${model.ffuCount} FFUs · casing height ${model.ffuHeight.toFixed(3)} m (${model.assumedHeight?'assumed':'catalog'}) · ceiling Z ${model.ceiling.toFixed(2)} m · schematic only`,`${model.ffuCount} 台 FFU · 本體高度 ${model.ffuHeight.toFixed(3)} m（${model.assumedHeight?'假設':'型錄'}）· 天花板標高 ${model.ceiling.toFixed(2)} m · 示意模型`);$('shaftWidth').value=model.shaftWidth;$('chaseInfo').textContent=tr(`FAB net width ${model.width.toFixed(2)} m · two ${model.shaftWidth.toFixed(2)} m return chases · total width ${(model.width+2*model.shaftWidth).toFixed(2)} m.`, `FAB 淨寬 ${model.width.toFixed(2)} m・兩側各 ${model.shaftWidth.toFixed(2)} m 回風夾道・總寬 ${(model.width+2*model.shaftWidth).toFixed(2)} m。`);const n=model.schematicCounts;$('schematicEquipmentInfo').textContent=tr(`Illustrative equipment in full model (not sized): MAU ${n.mau}, DCC ${n.dcc}, vacuum pumps ${n.pumps}, scrubbers ${n.scrubbers}. Counts and dimensions are schematic only; not a capacity or redundancy calculation. Only the FFU count follows the actual layout.`,`完整模型的示意設備（未選型計算）：MAU ${n.mau} 台、DCC ${n.dcc} 組、真空泵 ${n.pumps} 台、洗滌設備 ${n.scrubbers} 台。數量與尺寸僅為示意，未驗證容量或備援；僅 FFU 台數依實際配置。`);model.boxes.push(...mep.refresh(model,lang).flatMap(r=>r.boxes));meshKey=null;if(!renderer)$('spatialInfo').textContent+=tr(' · WebGL unavailable; section remains usable.',' · WebGL 無法使用；仍可查看剖面。');syncRange();equipmentEditor.refresh(model,lang);draw();}
  $('sectionAxis').addEventListener('change',()=>{if(model){syncRange(true);draw();}});$('sectionPosition').addEventListener('input',draw);
- for(const [id,fn] of [['rotateLeft',()=>yaw-=.25],['rotateRight',()=>yaw+=.25],['tiltUp',()=>pitch=Math.min(1.35,pitch+.15)],['tiltDown',()=>pitch=Math.max(.12,pitch-.15)],['zoomIn',()=>zoom=Math.min(3,zoom*1.15)],['zoomOut',()=>zoom=Math.max(.5,zoom/1.15)],['resetView',()=>{yaw=-.65;pitch=.55;zoom=1;}]])$(id).addEventListener('click',()=>{fn();draw();});
- canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(.12,Math.min(1.35,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];draw();});for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,()=>drag=null);
- return {refresh,getModel:()=>model};
+ for(const [id,fn] of [['rotateLeft',()=>yaw-=.25],['rotateRight',()=>yaw+=.25],['tiltUp',()=>pitch=Math.min(1.55,pitch+.15)],['tiltDown',()=>pitch=Math.max(-1.55,pitch-.15)],['zoomIn',()=>zoom=Math.min(3,zoom*1.15)],['zoomOut',()=>zoom=Math.max(.5,zoom/1.15)],['resetView',()=>{yaw=-.65;pitch=.55;zoom=1;}]])$(id).addEventListener('click',()=>{fn();draw();});
+ canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];draw();});for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,()=>drag=null);
+ return {refresh,getModel:()=>model,getRoutes:mep.getRoutes};
 }

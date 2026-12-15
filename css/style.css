@@ -1083,3 +1083,19 @@ select:focus-visible {
 .spatial-mode-controls input[type=number]{width:82px;min-width:0;}
 .spatial-mode-controls select{max-width:100%;}
 .spatial-grid>div{min-width:0;}
+.mep-panel{margin:24px 0;padding:18px;border:1px solid var(--border-color);border-radius:10px}.mep-inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.mep-inputs label{display:grid;gap:6px;font-size:13px;color:var(--text-secondary)}.mep-inputs input,.mep-inputs select{width:100%;min-width:0}.mep-table{overflow-x:auto}.mep-table table{width:100%;border-collapse:collapse}.mep-table td,.mep-table th{padding:10px;border-bottom:1px solid var(--border-color);text-align:left}.mep-table button{margin:3px}@media(max-width:800px){.mep-inputs{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* STEP 06 revision 2 */
+.mep-inputs textarea{width:100%;min-width:0;box-sizing:border-box;background:var(--bg-primary,#101c25);color:var(--text-primary,#e5eef3);border:1px solid var(--border-color,#304653);padding:10px;border-radius:6px;font:inherit;resize:vertical}.mep-panel summary{cursor:pointer;color:var(--accent,#67dfc2);font-weight:600;margin-bottom:14px}.mep-inputs label:has(textarea){grid-column:1/-1}.mep-inputs :disabled{opacity:.55}
+
+/* Interactive legend shares the model palette and layer controls. */
+.spatial-legend{margin:16px 0;padding:16px;border:1px solid #304653;border-radius:8px;background:#101c25}.spatial-legend h5{margin:14px 0 8px;color:#b7d1dc}.spatial-legend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}.spatial-legend-grid label{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #304653;border-radius:6px;cursor:pointer;font-size:13px;color:#c1d6e0}.spatial-legend-grid input{width:auto;accent-color:#76d8c8}.spatial-swatch{width:15px;height:15px;border-radius:3px;flex:none;border:1px solid #78929e}.spatial-legend-grid label:has(input:not(:checked)){opacity:.48}.spatial-legend-grid label:focus-within{outline:2px solid #76d8c8}
+
+.spatial-legend-grid label.legend-unavailable{opacity:.32;cursor:not-allowed}.spatial-legend-grid label.legend-unavailable input{cursor:not-allowed}
+
+/* STEP 06 revision 7: manual FFU editing */
+#layoutDrawing {touch-action:none;user-select:none;}
+.layout-edit-label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.layout-edit-label select {width:auto;}
+.layout-controls {flex-wrap:wrap;}
+.layout-controls button:disabled {opacity:.45;cursor:not-allowed;}

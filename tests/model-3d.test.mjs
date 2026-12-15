@@ -19,5 +19,5 @@ assert.ok(full.boxes.every(b=>b.min.every((v,i)=>Number.isFinite(v)&&v<b.max[i])
 const removed=buildSpatialModel(g,{...grid,positions:[]},{});assert.ok(removed.boxes.some(b=>b.id==='panel-0'));
 assert.equal(buildSpatialModel(g,grid,{}, {penthouse:-1}).penthouse,5);
 console.log('PASS: ceiling occupancy, floor panels and supports, contextual levels, equipment, valid bounds and panel replacement');
-assert.deepEqual(full.schematicCounts,{mau:1,ahu:1,dcc:2,pumps:3,scrubbers:3});
+assert.deepEqual(full.schematicCounts,{mau:1,dcc:2,pumps:3,scrubbers:3});
 console.log('PASS: illustrative equipment counts derived from generated envelopes');

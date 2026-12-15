@@ -1,6 +1,25 @@
 import { planPlacement, coverageMetrics, processGeometry, selectCount, spacedCandidates, distributionMetrics } from "./placement-engine.js";
 const svgNS = "http://www.w3.org/2000/svg";
 const maxCells = 10000;
+// Manual edits use geometric grid eligibility, not the automatic spacing heuristic.
+export function editCells(plan, ids, mode='toggle') {
+    let changed=false;
+    for(const id of new Set(ids)) {
+        if(!plan.allowed.has(id)) continue;
+        const before=plan.placed.has(id), after=mode==='add'?true:mode==='remove'?false:!before;
+        if(before===after) continue;
+        if(after) plan.placed.add(id); else plan.placed.delete(id);
+        changed=true;
+    }
+    return changed;
+}
+export function createEditHistory(limit=50) {
+    const past=[], future=[];
+    return {record(before){past.push(new Set(before));if(past.length>limit)past.shift();future.length=0;},
+        undo(current){if(!past.length)return null;future.push(new Set(current));return past.pop();},
+        redo(current){if(!future.length)return null;past.push(new Set(current));return future.pop();},
+        clear(){past.length=0;future.length=0;},get canUndo(){return past.length>0;},get canRedo(){return future.length>0;}};
+}
 
 const copy = {
     en: {
@@ -8,7 +27,7 @@ const copy = {
         generate: "Generate FFU layout",
         reset: "Reset layout", missing: "Calculate performance to generate the ceiling layouts.",
         unsupported: "This room and FFU combination is outside the supported grid size or lacks FFU dimensions.",
-        hints: "Select a cell to place or remove an FFU. Use the arrow keys to move between cells and Enter or Space to edit.",
+        hints: "Any valid cell can be edited. Toggle: click; Add/Remove: click or drag. Arrow keys navigate; Enter or Space edits. Automatic spacing is a recommendation only.",
         placed: "Placed / required FFUs", available: "Spaced capacity", grid: "Ceiling grid",
         occupied: "FFU", empty: "Solid ceiling panel", corridor: "Reserved duct corridor",
         plan: "Ceiling plan", cell: "Row {row}, column {column}",
@@ -23,7 +42,7 @@ const copy = {
         generate: "自動生成 FFU 配置",
         reset: "重設配置", missing: "請先完成效能計算，再生成天花板配置。",
         unsupported: "空間與 FFU 的組合超出格網支援範圍，或資料庫缺少 FFU 尺寸。",
-        hints: "點選格位以新增或移除 FFU。可用方向鍵切換格位，再用 Enter 或空白鍵修改。",
+        hints: "所有有效格位均可編輯。切換模式：點擊；新增／移除模式：點擊或拖曳。方向鍵移動，Enter 或空白鍵修改。自動間隔僅為建議。",
         placed: "已配置／需求 FFU 台數", available: "間隔配置容量", grid: "天花板格網",
         occupied: "FFU", empty: "封閉天花板", corridor: "風管預留走廊",
         plan: "天花板平面", cell: "第 {row} 列、第 {column} 欄",
@@ -92,6 +111,24 @@ export function setupCeilingLayout(section, onChange = () => {}) {
     let hasCalculation = false;
     let focusIndex = null;
     let buttons = new Map();
+    const history=createEditHistory();
+    const mode=section.querySelector('#layoutEditMode');
+    const undo=section.querySelector('#layoutUndo'), redo=section.querySelector('#layoutRedo');
+    const clear=section.querySelector('#layoutClear');
+    let stroke=null;
+    function syncHistory(){undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;}
+    function applyEdit(ids, operation){
+        const plan=layout?.plans.single;if(!plan)return;
+        const before=new Set(plan.placed);
+        if(!editCells(plan,ids,operation))return;
+        history.record(before);for(const id of ids)if(buttons.has(id))updateCell(id);
+        updateSummary();syncHistory();
+    }
+    function replacePlaced(next, record=true){
+        const plan=layout?.plans.single;if(!plan||!next)return;
+        if(record){if(next.size===plan.placed.size&&[...next].every(id=>plan.placed.has(id)))return;history.record(plan.placed);}
+        plan.placed=new Set(next);render();
+    }
 
     function updateCell(id) {
         const g = buttons.get(id);
@@ -113,7 +150,7 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         section.querySelector("#layoutCapacity").textContent = number.format(spacedCapacity);
         section.querySelector("#layoutSize").textContent =
             `${layout.columns} × ${layout.rows} · ${layout.pitchX.toFixed(2)} × ${layout.pitchY.toFixed(2)} m`;
-        const status = spacedCapacity < layout.required ? "shortage" :
+        const status = layout.plans.single.allowed.size < layout.required ? "shortage" :
             placed.size < layout.required ? "below" : placed.size > layout.required ? "above" : "matched";
         summary.textContent = t[status];
         summary.dataset.status = status;
@@ -136,9 +173,9 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         const range=m.filterCoverage==null?tr("Filter area unavailable; coverage cannot be assessed.","缺少濾網面積，無法評估覆蓋率。"):
           m.filterCoverage<25?tr("Below 25% reference (outer-area proxy).","低於 25% 參考值（外框代理值）。"):m.filterCoverage>30?tr("Above 30% reference (outer-area proxy).","高於 30% 參考值（外框代理值）。"):tr("Within 25–30% reference (outer-area proxy only).","位於 25–30% 參考範圍（僅外框代理值）。");
         const flow=m.requiredUnitFlow==null||m.flowMin==null?tr("Operating point unverified.","運轉點未確認。") : m.requiredUnitFlow>=m.flowMin-1e-8&&m.requiredUnitFlow<=m.flowMax+1e-8?tr("Required unit flow falls inside catalog range; power at that point is unverified.","所需單台風量位於型錄範圍，該工況功率未確認。"):tr("Required unit flow outside catalog range; change count/model or target.","所需單台風量超出型錄範圍，請調整台數、型號或目標。");
-        const rowNote=snap.count>snap.autoChoice.count?tr(` Full-row layout adds ${snap.count-snap.autoChoice.count} units above the automatic target; current metrics govern.`,` 完整列配置比自動目標多 ${snap.count-snap.autoChoice.count} 台；以目前配置數據為準。`):"";
+        const rowNote=snap.count>snap.autoChoice.count?tr(` Current layout has ${snap.count-snap.autoChoice.count} units above the automatic target; current metrics govern.`,` 目前配置比自動目標多 ${snap.count-snap.autoChoice.count} 台；以目前配置數據為準。`):"";
         const coverageCapacity = m.filterTotal != null && snap.count > 0 ? m.filterTotal / snap.count * snap.capacity / (layout.length * layout.width) * 100 : null;
-        const spacingNote=coverageCapacity!=null && coverageCapacity<25?tr(` Spaced capacity limits maximum filter outer coverage to ${coverageCapacity.toFixed(2)}%; select another model or revise the design.`,` 間隔配置容量限制濾網外框覆蓋率最高為 ${coverageCapacity.toFixed(2)}%；請改選型號或調整設計。`):"";
+        const spacingNote=coverageCapacity!=null && coverageCapacity<25?tr(` Automatic spacing limits filter outer coverage to ${coverageCapacity.toFixed(2)}%; manual edits may exceed this automatic limit.`,` 自動間隔配置的濾網外框覆蓋率上限為 ${coverageCapacity.toFixed(2)}%；手動配置可超過此自動限制。`):"";
         statusEl.textContent=(snap.autoChoice.mode==="joint"?tr("Minimum automatic count selected to satisfy both reference ranges before full-row rounding. ","完整列進位前的最低自動台數符合兩項參考範圍。 "):tr("No jointly feasible nominal count (or missing data); using airflow-based fallback. ","無同時符合條件的名目台數（或資料不足），改採風量需求台數。 "))+range+" "+flow+rowNote+spacingNote+" "+(layout.targetACH>=60&&layout.targetACH<=90?"":tr("Target outside 60–90 ACH reference.","目標超出 60–90 ACH 參考範圍。"));
         if(effective) statusEl.textContent=statusEl.textContent.replaceAll("outer-area proxy only","user-entered effective area").replaceAll("outer-area proxy","user-entered effective area").replaceAll("filter outer coverage","effective coverage").replaceAll("僅外框代理值","自訂有效面積").replaceAll("外框代理值","自訂有效面積").replaceAll("濾網外框覆蓋率","有效面積覆蓋率");
         statusEl.dataset.state=m.filterCoverage==null?"neutral":m.filterCoverage>=25&&m.filterCoverage<=30&&m.requiredUnitFlow>=m.flowMin&&m.requiredUnitFlow<=m.flowMax&&m.nominalACH>=layout.targetACH&&m.nominalACH<=90&&layout.targetACH>=60&&layout.targetACH<=90?"ok":"warning";
@@ -153,6 +190,7 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         ].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
         section.querySelector("#distributionNote").textContent=tr("Distances from uniformly spaced room sample centers to the nearest FFU center in plan. Sampling spacing at most 0.5 m unless capped at 10,000 points; not airflow velocity, CFD, or cleanliness verification. Maximum is sampled, not an exact continuous maximum.","以室內均勻取樣點至最近 FFU 平面中心的距離評估。取樣間距原則上不超過 0.5 m，最多 10,000 點；非風速、CFD 或潔淨度驗證。最大值僅為取樣結果。");
         onChange(snap);
+        syncHistory();
     }
 
     function render() {
@@ -160,6 +198,11 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         section.querySelectorAll("[data-layout-copy]").forEach(element => {
             element.textContent = t[element.dataset.layoutCopy];
         });
+        const zh=language==='zh';
+        section.querySelector('#layoutModeLabel').textContent=zh?'編輯模式':'Edit mode';
+        for(const [v,en,cn] of [['toggle','Toggle','切換'],['add','Add','新增'],['remove','Remove','移除']])mode.querySelector(`option[value="${v}"]`).textContent=zh?cn:en;
+        undo.textContent=zh?'復原':'Undo';redo.textContent=zh?'重做':'Redo';clear.textContent=zh?'清除全部':'Clear all';
+        syncHistory();
         drawing.replaceChildren();
         buttons = new Map();
         message.hidden = Boolean(layout);
@@ -234,29 +277,37 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         cell.focus();
     }
 
-    function toggleCell(id) {
-        const { placed } = layout.plans["single"];
-        if (placed.has(id)) placed.delete(id);
-        else {
-            const row=Math.floor(id/layout.columns), col=id%layout.columns;
-            if([...placed].some(other=>{const r=Math.floor(other/layout.columns);return Math.abs(r-row)===1 || (r===row && Math.abs(other%layout.columns-col)===1);})) {
-                summary.textContent=language==="zh"?"請保留一格及一整列的 FFU 間隔。":"Keep one empty cell and one empty row between FFUs.";
-                summary.dataset.status="shortage";
-                return;
-            }
-            placed.add(id);
-        }
-        updateCell(id);
-        updateSummary();
-    }
-
-    drawing.addEventListener("click", event => {
-        const cell = event.target.closest("[data-cell]");
-        if (!cell) return;
-        const id = Number(cell.dataset.cell);
-        focusCell(id);
-        toggleCell(id);
+    function toggleCell(id) { applyEdit([id],mode.value); }
+    function cellAt(x,y){const node=document.elementFromPoint(x,y)?.closest('[data-cell]');return node&&drawing.contains(node)?Number(node.dataset.cell):null;}
+    drawing.addEventListener('pointerdown',event=>{
+        if(!layout||event.button!==0||stroke)return;
+        const id=cellAt(event.clientX,event.clientY);if(id===null)return;
+        event.preventDefault();focusCell(id);
+        if(mode.value==='toggle'){toggleCell(id);return;}
+        stroke={pointer:event.pointerId,before:new Set(layout.plans.single.placed),mode:mode.value,last:id};
+        drawing.setPointerCapture(event.pointerId);paint([id]);
     });
+    function paint(ids){const plan=layout.plans.single;editCells(plan,ids,stroke.mode);for(const id of ids)if(buttons.has(id))updateCell(id);}
+    drawing.addEventListener('pointermove',event=>{
+        if(!stroke||stroke.pointer!==event.pointerId)return;
+        const id=cellAt(event.clientX,event.clientY);if(id===null){stroke.last=null;return;}
+        // Interpolate skipped grid cells during fast dragging.
+        const prev=stroke.last??id, cols=layout.columns;
+        const x0=prev%cols,y0=Math.floor(prev/cols),x1=id%cols,y1=Math.floor(id/cols);
+        const steps=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1), ids=[];
+        for(let i=0;i<=steps;i++)ids.push(Math.round(y0+(y1-y0)*i/steps)*cols+Math.round(x0+(x1-x0)*i/steps));
+        paint(ids);stroke.last=id;
+    });
+    function finishStroke(event){if(!stroke||stroke.pointer!==event.pointerId)return;const before=stroke.before;stroke=null;
+        const placed=layout.plans.single.placed;if(before.size!==placed.size||[...before].some(id=>!placed.has(id)))history.record(before);
+        updateSummary();syncHistory();
+    }
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])drawing.addEventListener(type,finishStroke);
+    // Assistive technology may dispatch a click without pointer events.
+    drawing.addEventListener('click',event=>{if(event.detail!==0)return;const cell=event.target.closest('[data-cell]');if(cell)toggleCell(Number(cell.dataset.cell));});
+    undo.addEventListener('click',()=>{if(layout)replacePlaced(history.undo(layout.plans.single.placed),false);});
+    redo.addEventListener('click',()=>{if(layout)replacePlaced(history.redo(layout.plans.single.placed),false);});
+    clear.addEventListener('click',()=>{if(layout)replacePlaced(new Set());});
 
     drawing.addEventListener("keydown", event => {
         const cell = event.target.closest("[data-cell]");
@@ -286,19 +337,18 @@ export function setupCeilingLayout(section, onChange = () => {}) {
     for(const id of ["showTools"]) section.querySelector(`#${id}`).addEventListener("change",render);
     generate.addEventListener("click", () => {
         const plan = layout.plans.single;
-        plan.placed = new Set(plan.initial);
-        render();
+        replacePlaced(plan.initial);
     });
     reset.addEventListener("click", () => {
         const plan = layout.plans["single"];
-        plan.placed = new Set(plan.initial);
-        render();
+        replacePlaced(plan.initial);
     });
     render();
 
     return {
         getSnapshot(key = "single") { return snapshotPlan(layout, key); },
         update(room, equipment, required, designAirflow) {
+            history.clear();stroke=null;
             hasCalculation = Boolean(room);
             layout = hasCalculation ? createLayout(room, equipment, required, designAirflow) : null;
             focusIndex = null;

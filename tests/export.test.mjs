@@ -48,6 +48,7 @@ const sc=makeScenario({room:{length:40,width:25,height:4.5,targetACH:75},energy:
 assert.ok(scenariosCSV([sc],'s1','zh').includes('方案 A（基準）'));
 const proj=buildProject({time:0,geometry:{...FAB_DEFAULTS},targetACH:75,energy:{hours:24,rate:3.5},equipment:{id:'x',label:'X'},snapshot:snap,routes,scenarios:[sc],baseline:'s1'});
 const round=validateProject(JSON.stringify(proj));assert.ok(round.ok,round.errors);assert.equal(round.project.mep.routes.length,routes.length);assert.equal(round.project.layout.cells.length,snap.count);
+assert.deepEqual(validateProject(JSON.stringify({...proj,version:9})).errors,['version']);
 for(const [bad,code] of [['{oops','json'],[JSON.stringify({...proj,format:'x'}),'format'],[JSON.stringify({...proj,version:9}),'version'],
  [JSON.stringify({...proj,inputs:{...proj.inputs,geometry:{roomLength:0,roomWidth:1,roomHeight:1}}}),'geometry'],[JSON.stringify({...proj,inputs:{...proj.inputs,targetACH:-1}}),'ach'],
  [JSON.stringify({...proj,inputs:{...proj.inputs,energy:{hours:30,rate:1}}}),'energy'],[JSON.stringify({...proj,scenarios:{items:[{id:1}],baseline:null}}),'scenarios']]){

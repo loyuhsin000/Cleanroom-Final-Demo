@@ -1114,6 +1114,8 @@ function uiText(key){return ui[key][currentLanguage==='zh'?1:0];}
 function refreshNavigation(){
  const nav=document.getElementById('pageNav');if(!nav)return;
  for(const b of nav.querySelectorAll('button')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&!selectionConfirmed;b.setAttribute('aria-current',n===currentPage?'step':'false');}
+ const lock4=document.getElementById('navigationStatus');
+ if(lock4)lock4.textContent=lastCalculation&&!selectionConfirmed?trUI('Page 04 opens after confirming the equipment on page 03. After a recalculation, confirm the equipment again; then check the MEP routes and run clash detection again on page 04.','第 04 頁需在第 03 頁確認設備後開啟。重新計算後請再確認一次設備，並在第 04 頁重新檢查管線及執行碰撞檢查。'):'';
  for(const b of document.querySelectorAll('[data-go]:not(#pageNav button)')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&(!lastCalculation||!ceilingLayout.getSnapshot());}
 }
 function showPage(n){

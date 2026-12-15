@@ -38,8 +38,8 @@ export function validateProject(raw){
  const errors=[];let p=raw;
  if(typeof raw==='string'){try{p=JSON.parse(raw);}catch{return {ok:false,errors:['json'],project:null};}}
  if(!p||typeof p!=='object')return {ok:false,errors:['json'],project:null};
- if(p.format!==PROJECT_FORMAT)errors.push('format');
- if(p.version!==PROJECT_VERSION)errors.push('version');
+ if(p.format!==PROJECT_FORMAT)return {ok:false,errors:['format'],project:null};
+ if(p.version!==PROJECT_VERSION)return {ok:false,errors:['version'],project:null};   // other checks would only repeat the version mismatch
  const g=p.inputs?.geometry;
  if(!g||typeof g!=='object'||!['roomLength','roomWidth','roomHeight'].every(k=>Number(g[k])>0))errors.push('geometry');
  if(!(Number(p.inputs?.targetACH)>0))errors.push('ach');

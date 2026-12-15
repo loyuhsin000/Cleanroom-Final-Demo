@@ -137,26 +137,6 @@ In the IFC file, MEP routes are grouped as `IfcSystem` with route properties (`P
 
 No build step and no external JavaScript libraries are used.
 
-## Testing
-
-**Automated tests** (Node.js 22 or newer), from the project folder:
-
-```
-node --test tests/*.mjs
-```
-
-14 test files cover sizing and energy, geometry, placement, manual layout, custom equipment, the 3D model and camera, MEP routing, clash detection, repair, floor openings, the clash record, scenarios and export (ZIP structure and checksums, IFC references, OBJ indices, CSV escaping, project file round trip and import rejection).
-
-**Browser tests** (headless Chrome, final version, 53 checks, all passed):
-- Full workflow in English and Chinese: calculation → layout → equipment comparison → 3D model → MEP demo → clash detection → two scenarios → export → import into an empty session. No "NaN" or "undefined" on any page and no console errors.
-- Export package: all 11 files present, archive checksums valid, unticked files excluded. The IFC file was checked with IfcOpenShell (schema IFC2X3, no validation issues, all geometry builds).
-- Invalid input: zero, negative, empty or oversized dimensions and a non-positive target ACH disable the calculation with a message. Invalid energy inputs leave the sizing available and mark the costs unavailable.
-- Invalid project files (not JSON, empty, other programs, other versions, unknown FFU model) are rejected with a reason.
-- FFU catalog server error or no connection: the status shows a connection error and the app keeps working.
-- Phone width (390 px): all six pages fit without horizontal scrolling.
-
-Opening `model.ifc` in Revit, Navisworks and SketchUp has to be checked on a computer with that software.
-
 ## Assumptions and limits
 
 - Results are preliminary estimates from catalog data. They are not CFD, cleanliness certification, ISO classification, hydraulic, structural or code verification.

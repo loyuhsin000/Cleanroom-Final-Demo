@@ -1065,3 +1065,21 @@ select:focus-visible {
 .equipment-choices label.comparison-baseline {border-color:#67cbbd;background:rgba(103,203,189,.09);color:#8fe1d4;}
 .equipment-choices label.comparison-baseline input {accent-color:#67cbbd;}
 #equipmentComparison tr.comparison-baseline {background:rgba(103,203,189,.07);}
+
+/* STEP 05: spatial coordination */
+.spatial-panel{padding:24px;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:12px;}
+.spatial-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0;}
+.spatial-controls label{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--text-secondary);}
+.spatial-controls input[type=checkbox],.spatial-controls input[type=range]{width:auto;accent-color:#76d8c8;}
+.spatial-controls select{width:auto;}
+.spatial-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start;}
+.spatial-grid canvas{display:block;width:100%;height:auto;border:1px solid #304653;border-radius:8px;}
+#spatialCanvas{touch-action:none;cursor:grab;}
+.spatial-grid h4{margin:12px 0;color:#b7d1dc;}
+@media(max-width:1000px){.spatial-grid{grid-template-columns:1fr;}}
+
+/* STEP 05 revision: full-width model and section; independent visibility. */
+.spatial-grid{grid-template-columns:minmax(0,1fr);}
+.spatial-mode-controls input[type=number]{width:82px;min-width:0;}
+.spatial-mode-controls select{max-width:100%;}
+.spatial-grid>div{min-width:0;}

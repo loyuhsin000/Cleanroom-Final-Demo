@@ -22,6 +22,7 @@ import { coverageMetrics } from "./placement-engine.js";
 import { sizing, performance } from "./engineering.js";
 import { getEquipment } from "./api.js";
 import { createLayout, setupCeilingLayout } from "./ceiling-layout.js";
+import { setupSpatialView } from "./model-3d.js";
 import { setupFABGeometry } from "./fab-geometry.js";
 
 const ceilingLayout = setupCeilingLayout(document.getElementById("ceilingLayout"), () => renderLayoutPerformance());
@@ -1028,6 +1029,7 @@ async function initializeApplication() {
     }
 }
 
+const spatialView = setupSpatialView(document.getElementById("page4"), () => {const snapshot=ceilingLayout.getSnapshot();return lastCalculation&&snapshot&&selectedEquipment?[lastCalculation.geometry,snapshot,selectedEquipment]:null;});
 setupWorkspace();
 initializeApplication();
 
@@ -1045,6 +1047,7 @@ function showPage(n){
  currentPage=n;for(let i=1;i<=6;i++)document.getElementById('page'+i).hidden=i!==n;
  refreshNavigation();document.getElementById('pageTitle').textContent=uiText('stage'+n);
  document.getElementById('pageDescription').textContent=n===1?getTranslation().pageDescription:trUI('Current project · shared design state','目前專案 · 共用設計資料');
+ if(n===4) spatialView.refresh(currentLanguage);
  window.scrollTo(0,0);
 }
 function renderWorkspaceLanguage(){
@@ -1054,6 +1057,7 @@ function renderWorkspaceLanguage(){
  document.getElementById('pageTitle').textContent=uiText('stage'+currentPage);
  if(currentPage!==1)document.getElementById('pageDescription').textContent=trUI('Current project · shared design state','目前專案 · 共用設計資料');
  renderCustomList();refreshNavigation();
+ if(currentPage===4) spatialView.refresh(currentLanguage);
 }
 function renderCompareChoices(){
  const box=document.getElementById('compareChoices');box.replaceChildren();

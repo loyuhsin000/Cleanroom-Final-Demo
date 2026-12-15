@@ -20,13 +20,15 @@ export function createSpatialRenderer(canvas){
  gl.bindBuffer(gl.ARRAY_BUFFER,mesh);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);count=data.length/6;
  }
  function bind(buffer){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(p);gl.enableVertexAttribArray(c);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);}
- function draw({L,W,lo,hi,yaw,pitch,zoom,shaftWidth,cut}){const w=canvas.width,h=canvas.height,H=hi-lo,scale=Math.min(w/(Math.hypot(L,W+2*shaftWidth)+2),h/(Math.hypot(L,W+2*shaftWidth)*Math.abs(Math.sin(pitch))+H*Math.abs(Math.cos(pitch))+2))*zoom*.91;
- const {X,Y,Z}=cameraBasis(yaw,pitch),center=[L/2,W/2,(hi+lo)/2],dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),a=2*scale/w,b=2*scale/h,d=1/(Math.hypot(L,W+2*shaftWidth,H)+2);
- const transform=new Float32Array([a*X[0],b*Y[0],d*Z[0],0,a*X[1],b*Y[1],d*Z[1],0,a*X[2],b*Y[2],d*Z[2],0,-a*dot(X,center),-b*dot(Y,center),-d*dot(Z,center),1]);
+ function draw({L,W,lo,hi,yaw,pitch,zoom,shaftWidth,cut,marker,focus=null,pan=[0,0],wires=[],axes=[]}){const w=canvas.width,h=canvas.height,H=hi-lo,scale=Math.min(w/(Math.hypot(L,W+2*shaftWidth)+2),h/(Math.hypot(L,W+2*shaftWidth)*Math.abs(Math.sin(pitch))+H*Math.abs(Math.cos(pitch))+2))*zoom*.91;
+ const {X,Y,Z}=cameraBasis(yaw,pitch),center=focus||[L/2,W/2,(hi+lo)/2],dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),a=2*scale/w,b=2*scale/h,d=.5/(Math.hypot(L,W+2*shaftWidth,H)+2);
+ const transform=new Float32Array([a*X[0],b*Y[0],d*Z[0],0,a*X[1],b*Y[1],d*Z[1],0,a*X[2],b*Y[2],d*Z[2],0,-a*dot(X,center)+pan[0],-b*dot(Y,center)+pan[1],-d*dot(Z,center),1]);
  gl.viewport(0,0,w,h);gl.clearColor(16/255,28/255,37/255,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(program);gl.uniformMatrix4fv(matrix,false,transform);bind(mesh);gl.drawArrays(gl.TRIANGLES,0,count);
  // Cut guide is an intentional overlay, not physical geometry.
  const lines=[],color=rgb('#e2bd79');for(let i=0;cut&&i<4;i++){const start=cut[i],end=cut[(i+1)%4],delta=sub(end,start),n=Math.max(1,Math.ceil(Math.hypot(...delta)/.35));for(let j=0;j<n;j+=2)lines.push(...add(start,mul(delta,j/n)),...color,...add(start,mul(delta,Math.min(1,(j+1)/n))),...color);}
+ const edgeLines=[];for(const box of wires){const [x,y,z]=box.min,[X,Y,Z]=box.max,pts=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]],col=rgb(box.color);for(const [i,j] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])edgeLines.push(...pts[i],...col,...pts[j],...col);}for(const ax of axes)edgeLines.push(...ax.a,...rgb(ax.color),...ax.b,...rgb(ax.color));gl.bindBuffer(gl.ARRAY_BUFFER,line);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(edgeLines),gl.DYNAMIC_DRAW);bind(line);gl.drawArrays(gl.LINES,0,edgeLines.length/6);
+ if(marker){const col=rgb(marker.color);const wire=(b,color,pad=0)=>{const [x,y,z]=b.min.map(v=>v-pad),[X,Y,Z]=b.max.map(v=>v+pad),pts=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];for(const [a,b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])lines.push(...pts[a],...color,...pts[b],...color);};const voxelColors={route:'#52cee0',other:'#9bb5c4',reserve:'#e9d46c',clearance:'#ad945c',shared:'#f39852'};for(const v of marker.voxels)wire(v,rgb(voxelColors[v.type]||'#d3a65c'));wire(marker.result.region,col,.08);const p=marker.result.point;for(let i=0;i<3;i++){const a=[...p],b=[...p];a[i]-=.35;b[i]+=.35;lines.push(...a,...col,...b,...col);}}
  gl.bindBuffer(gl.ARRAY_BUFFER,line);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);bind(line);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.LINES,0,lines.length/6);gl.enable(gl.DEPTH_TEST);
  }
- return {upload,draw};
+ return {upload,draw,dispose(){gl.deleteBuffer(mesh);gl.deleteBuffer(line);gl.deleteProgram(program);}};
 }

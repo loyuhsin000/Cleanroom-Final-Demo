@@ -305,7 +305,10 @@ export function setupFABGeometry(section, onChange) {
     fields.forEach(el => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", changed));
     section.querySelector("#fabReset").addEventListener("click", () => { fields.forEach(el => el.value = FAB_DEFAULTS[el.id]); changed(); });
     setLanguage("en");
-    return { getGeometry, setLanguage };
+    // STEP 08: scenario snapshot and restore of the geometry inputs.
+    function getInputs() { return Object.fromEntries(fields.map(el => [el.id, el.value])); }
+    function setInputs(values = {}) { for (const el of fields) if (values[el.id] !== undefined && values[el.id] !== null) el.value = String(values[el.id]); render(); }
+    return { getGeometry, setLanguage, getInputs, setInputs };
 }
 
 // STEP 02 geometry revision: system context, not a routed or CFD model.

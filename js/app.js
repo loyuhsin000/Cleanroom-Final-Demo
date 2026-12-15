@@ -24,6 +24,8 @@ import { getEquipment } from "./api.js";
 import { createLayout, setupCeilingLayout } from "./ceiling-layout.js";
 import { setupSpatialView } from "./model-3d.js";
 import { setupFABGeometry } from "./fab-geometry.js";
+import { setupScenarioUI } from "./scenario-ui.js";
+import { progress as clashProgress } from "./clash-log.js";
 
 const ceilingLayout = setupCeilingLayout(document.getElementById("ceilingLayout"), () => renderLayoutPerformance());
 const fabGeometry = setupFABGeometry(document.getElementById("workspace"), () => clearCalculationAndRefresh());
@@ -46,6 +48,7 @@ let currentLanguage = "en";
 let apiStatusMode = "loading";
 let lastCalculation = null;
 let calculationMessageMode = "initialMessage";
+let scenarioUI = null; // STEP 08
 
 
 /* =========================================
@@ -1030,6 +1033,42 @@ async function initializeApplication() {
 }
 
 const spatialView = setupSpatialView(document.getElementById("page4"), () => {const snapshot=ceilingLayout.getSnapshot();return lastCalculation&&snapshot&&selectedEquipment?[lastCalculation.geometry,snapshot,selectedEquipment]:null;});
+
+/* =========================================
+   STEP 08. SCENARIO COMPARISON
+   Collects the live design into a frozen snapshot; loading restores inputs + model only.
+========================================= */
+function collectScenarioState(){
+ if(!lastCalculation||!selectedEquipment)return {error:{en:'Calculate performance first (page 1).',zh:'請先完成第 1 頁的效能計算。'}};
+ const plan=ceilingLayout.getSnapshot();
+ if(!plan)return {error:{en:'Generate the FFU layout first (page 2).',zh:'請先在第 2 頁生成 FFU 配置。'}};
+ const c=lastCalculation,energy=getEnergyParameters();
+ const p=performance({volume:c.roomVolume,targetACH:c.targetACH,airflow:c.airflow.value,powerW:c.powerPerFFUW},plan.count,energy);
+ const report=spatialView.getClashReport?.(),record=spatialView.getClashRecord?.();
+ let clash=null;
+ if(report){const pr=record&&record.baseline!==null?clashProgress(record):null;
+  clash={hard:report.counts.hard,clearance:report.counts.clearance,open:pr?pr.open+pr.deferred+pr.coordination:null,coordination:pr?pr.coordination:null,percent:pr?pr.percent:null};}
+ return {state:{room:getRoomParameters(),geometry:fabGeometry.getInputs(),energy,layoutEdited:!!plan.edited,
+  equipment:{id:selectedEquipment.id,label:`${selectedEquipment.manufacturer||''} ${selectedEquipment.model||selectedEquipment.id}`.trim(),custom:!!selectedEquipment.custom},
+  metrics:{required:c.quantity,count:plan.count,ach:p?.ach??null,coverage:plan.coverage?.filterCoverage??null,coverageBasis:plan.coverage?.coverageBasis??null,
+   totalAirflow:p?.totalAirflow??null,powerKW:p?.powerKW??null,annualKWh:p?.annualKWh??null,annualCost:p?.annualCost??null,routes:spatialView.getRoutes?.().length??0,clash}}};
+}
+function applyScenario(s){
+ const e=equipmentList.find(x=>x.id===s.inputs.equipment.id);
+ if(!e)return {message:{en:`FFU model “${s.inputs.equipment.label}” is not in the current catalog (custom equipment may have been deleted).`,zh:`目前型錄找不到 FFU 型號「${s.inputs.equipment.label}」（自訂設備可能已被刪除）。`}};
+ if(!window.confirm(trUI('Load this scenario? Current inputs are replaced and the layout is regenerated. Manual FFU edits, MEP routes and openings are not restored.','載入此方案？目前輸入參數將被取代並重新生成配置。手動 FFU 編輯、管線及開孔不會還原。')))return null;
+ fabGeometry.setInputs(s.inputs.geometry);
+ elements.targetACH.value=s.inputs.room.targetACH;
+ if(s.inputs.energy.hours!==null)elements.operatingHours.value=s.inputs.energy.hours;
+ if(s.inputs.energy.rate!==null)elements.electricityRate.value=s.inputs.energy.rate;
+ selectedEquipment=e;loadManufacturers(e.manufacturer);loadModels(e.manufacturer,e.id);renderEquipmentDetails(e);
+ clearCalculationAndRefresh();calculatePerformance();
+ const ok=!!lastCalculation,message=ok?{en:`“${s.name}” loaded and recalculated (page 2).`,zh:`已載入「${s.name}」並重新計算（第 2 頁）。`}:{en:'Inputs loaded, but the calculation could not run; check page 1.',zh:'參數已載入，但無法完成計算，請檢查第 1 頁。'};
+ for(const el of document.querySelectorAll('[data-scenario-status]'))el.textContent=trUI(message.en,message.zh);
+ return {message};
+}
+scenarioUI=setupScenarioUI(document.querySelector('#page5 .panel'),{collect:collectScenarioState,apply:applyScenario});
+for(const b of document.querySelectorAll('[data-save-scenario]'))b.addEventListener('click',()=>{const r=scenarioUI.saveCurrent();for(const el of document.querySelectorAll('[data-scenario-status]'))el.textContent=r.message;});
 setupWorkspace();
 initializeApplication();
 
@@ -1037,17 +1076,18 @@ function trUI(en,zh){return currentLanguage==='zh'?zh:en;}
 function uiText(key){return ui[key][currentLanguage==='zh'?1:0];}
 function refreshNavigation(){
  const nav=document.getElementById('pageNav');if(!nav)return;
- for(const b of nav.querySelectorAll('button')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&!selectionConfirmed||n>=5;b.setAttribute('aria-current',n===currentPage?'step':'false');}
+ for(const b of nav.querySelectorAll('button')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&!selectionConfirmed||n===6;b.setAttribute('aria-current',n===currentPage?'step':'false');}
  for(const b of document.querySelectorAll('[data-go]:not(#pageNav button)')){const n=Number(b.dataset.go);b.disabled=n===2&&!lastCalculation||n===3&&!lastCalculation||n===4&&(!lastCalculation||!ceilingLayout.getSnapshot());}
 }
 function showPage(n){
  if(n>=2&&n<=3&&!lastCalculation)return;
  if(n===4&&!selectionConfirmed)return;
- if(n>=5)return;
+ if(n===6)return;
  currentPage=n;for(let i=1;i<=6;i++)document.getElementById('page'+i).hidden=i!==n;
  refreshNavigation();document.getElementById('pageTitle').textContent=uiText('stage'+n);
  document.getElementById('pageDescription').textContent=n===1?getTranslation().pageDescription:trUI('Current project · shared design state','目前專案 · 共用設計資料');
  if(n===4) spatialView.refresh(currentLanguage);
+ if(n===5) scenarioUI?.refresh(currentLanguage);
  window.scrollTo(0,0);
 }
 function renderWorkspaceLanguage(){
@@ -1058,6 +1098,7 @@ function renderWorkspaceLanguage(){
  if(currentPage!==1)document.getElementById('pageDescription').textContent=trUI('Current project · shared design state','目前專案 · 共用設計資料');
  renderCustomList();refreshNavigation();
  if(currentPage===4) spatialView.refresh(currentLanguage);
+ scenarioUI?.refresh(currentLanguage);
 }
 function renderCompareChoices(){
  const box=document.getElementById('compareChoices');box.replaceChildren();

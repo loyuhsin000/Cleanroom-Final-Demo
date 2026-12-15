@@ -96,7 +96,7 @@ export function snapshotPlan(layout, key = "single") {
     const xOffset = (length-columns*pitchX)/2, yOffset = (width-rows*pitchY)/2;
     const positions = [...plan.placed].sort((a,b)=>a-b).map(id=>({id:`FFU-${id}`, cellId:id, x:xOffset+(id%columns+.5)*pitchX, y:yOffset+(Math.floor(id/columns)+.5)*pitchY, length:ffuLength, width:ffuWidth}));
     return {plan:key, required, count:plan.placed.size, capacity:plan.spacedCapacity, columns, rows, pitchX,pitchY,
-        autoChoice:plan.choice, coverage:coverageMetrics(layout, plan.placed.size), process:layout.process, positions, distribution:distributionMetrics(length,width,positions)};
+        autoChoice:plan.choice, edited:plan.placed.size!==plan.initial.size||[...plan.placed].some(id=>!plan.initial.has(id)), coverage:coverageMetrics(layout, plan.placed.size), process:layout.process, positions, distribution:distributionMetrics(length,width,positions)};
 }
 
 export function setupCeilingLayout(section, onChange = () => {}) {

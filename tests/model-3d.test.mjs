@@ -21,3 +21,5 @@ assert.equal(buildSpatialModel(g,grid,{}, {penthouse:-1}).penthouse,5);
 console.log('PASS: ceiling occupancy, floor panels and supports, contextual levels, equipment, valid bounds and panel replacement');
 assert.deepEqual(full.schematicCounts,{mau:1,dcc:2,pumps:3,scrubbers:3});
 console.log('PASS: illustrative equipment counts derived from generated envelopes');
+for(const id of ['dcc-left','dcc-right']){const b=full.boxes.find(b=>b.id===id);assert.ok(b);assert.ok(Math.abs(b.max[0]-b.min[0]-g.length*.9)<1e-8);}
+console.log('PASS: two continuous DCC banks covering 90% of FAB length');

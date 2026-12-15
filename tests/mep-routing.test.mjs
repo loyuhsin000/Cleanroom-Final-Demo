@@ -25,7 +25,7 @@ assert.ok(!demo.some(r=>r.system==='pcws'&&r.start[2]>0));
 assert.equal(new Set(demo.map(r=>r.id)).size,demo.length);
 const withTools={...fullModel,boxes:[...fullModel.boxes,{id:'tool-0',min:[5,4,.9],max:[7,6,3.1],layer:'tools'},{id:'tool-1',min:[15,12,.9],max:[17,14,3.1],layer:'tools'},{id:'tool-2',min:[30,18,.9],max:[32,20,3.1],layer:'tools'}]};
 const toolRoutes=demoRoutes(withTools).map(r=>buildConnectedRoute(r,withTools));
-assert.equal(toolRoutes.filter(r=>r.id.startsWith('demo-clean-tool')).length,9);
+assert.equal(toolRoutes.filter(r=>r.id.startsWith('demo-clean-tool')).length,1);assert.equal(demoRoutes(withTools,true).filter(r=>r.id.startsWith('demo-clean-tool')).length,9);
 assert.ok(toolRoutes.filter(r=>r.id.startsWith('demo-clean-tool')).every(r=>r.end[2]===.9));
 const water=demo.find(r=>r.system==='chw5s');assert.deepEqual(buildConnectedRoute(water,revised).start,outlet(moved,'chw5s'));
 console.log(`PASS: floor-specific routing, AHU removal, separate MAU/DCC water ports, ${demo.length} demo routes without tools / ${toolRoutes.length} with three tool takeoffs`);

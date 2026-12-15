@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {analyzeClashes,memberEnvelope,resultVoxels,localVoxelMap} from '../js/clash-engine.js';
+import {buildRoute,demoRoutes,buildConnectedRoute} from '../js/mep-routing.js';
+import {buildSpatialModel} from '../js/model-3d.js';
+import {calculateFABGeometry,FAB_DEFAULTS} from '../js/fab-geometry.js';
+const bounds={min:[-10,-10,-10],max:[20,20,20]};
+const route=(id,start,end,more={})=>buildRoute({id,system:'mau',shape:'rect',width:.4,height:.4,clearance:.15,start,end,...more},bounds);
+const box=(id,min,max,layer='ffu')=>({id,min,max,layer});
+const model=(boxes=[],members=[])=>({boxes,members});
+const a=route('a',[0,0,1],[4,0,1]);
+const b=box('hit',[1,-.1,.9],[2,.1,1.3]);
+for(const size of [.1,.25,.5,1])assert.equal(analyzeClashes(model([b]),[a],{size,ffuClearance:0}).counts.hard,1);
+const gap=box('gap',[1,.3,.9],[2,.4,1.1]);assert.equal(analyzeClashes(model([gap]),[a],{ffuClearance:0}).counts.clearance,1);
+assert.equal(analyzeClashes(model([box('near',[1,.4,.9],[2,.5,1.1])]),[a],{size:1,ffuClearance:0}).results.length,0);
+const ffu=box('ffu',[1,-.1,.2],[2,.1,.65]);assert.equal(analyzeClashes(model([ffu]),[a],{ffuClearance:.3}).counts.clearance,1);
+const t=route('t',[2,-2,1],[2,0,1]);let r=analyzeClashes(model(),[a,t]);assert.equal(r.counts.junction,1);assert.equal(analyzeClashes(model(),[a,t],{approved:new Set([r.results[0].key])}).counts.connection,1);
+const crossing=route('cross',[2,-2,1],[2,2,1]);assert.equal(analyzeClashes(model(),[a,crossing]).counts.hard,1);
+const different=route('diff',[2,-2,1],[2,0,1],{system:'exhaust'});assert.equal(analyzeClashes(model(),[a,different]).counts.hard,1);
+const elbow=route('elbow',[0,0,1],[4,2,1]);assert.equal(analyzeClashes(model(),[elbow]).results.length,0);
+const back=route('back',[0,0,1],[2,0,1],{waypoints:[[4,0,1]]});assert.ok(analyzeClashes(model(),[back]).counts.hard>0);
+const anch=route('anch',[0,0,1],[4,0,1],{anchor:'mau'});assert.equal(analyzeClashes(model([box('mau',[-1,-1,0],[0,1,2],'hvac')]),[anch],{ffuClearance:0}).counts.connection,1);
+const cylinder=route('round',[0,0,1],[4,0,1],{shape:'round',clearance:0});assert.equal(analyzeClashes(model([box('corner',[1,.18,1.18],[2,.3,1.3])]),[cylinder],{ffuClearance:0}).counts.hard,0);
+const member={id:'diagonal',layer:'structure',a:[0,0,0],b:[4,0,4],size:.2};assert.ok(memberEnvelope(member).max[2]>4);const miss=route('miss',[.1,0,3],[.5,0,3],{clearance:0});assert.equal(analyzeClashes(model([],[member]),[miss]).counts.hard,0);
+const m=buildSpatialModel(calculateFABGeometry(FAB_DEFAULTS).geometry,{columns:66,rows:41,pitchX:.6,pitchY:.6,positions:[]},{});const demo=demoRoutes(m).map(r=>buildConnectedRoute(r,m));const result=analyzeClashes(m,demo);console.log('Demo',result.counts,'voxels',result.occupied,'candidates',result.candidates);assert.ok(result.counts.hard>0);assert.ok(resultVoxels(result.results[0],result.size).length>0);assert.throws(()=>analyzeClashes(m,demo,{size:0}));console.log('PASS: voxel resolution invariance, envelope clash, reserve, joint confirmation, cross-system crossing, elbow/backtracking, anchored contact, cylinder corners, diagonal members and default FAB demo');
+
+import {createLayout,snapshotPlan} from '../js/ceiling-layout.js';
+const eq={length_mm:575,width_mm:575,height_mm:350,filter_length_mm:570,filter_width_mm:570,airflow_min_m3h:420,airflow_max_m3h:600};
+const layout=createLayout({length:40,width:25,height:4.5,targetACH:75},eq,662,510);
+const realistic=buildSpatialModel(calculateFABGeometry(FAB_DEFAULTS).geometry,snapshotPlan(layout),eq);
+const fullRoutes=demoRoutes(realistic).map(r=>buildConnectedRoute(r,realistic));
+const result25=analyzeClashes(realistic,fullRoutes);
+assert.equal(realistic.ffuCount,693);assert.equal(fullRoutes.length,35);assert.equal(new Set(fullRoutes.map(r=>r.system)).size,17);assert.ok(result25.counts.hard+result25.counts.clearance<10);assert.ok(result25.counts.hard>0);
+for(const size of [.1,.5,1]){const alt=analyzeClashes(realistic,fullRoutes,{size});assert.deepEqual(alt.counts,result25.counts);}
+const sample=localVoxelMap(result25.results[0],.25);assert.ok(sample.length>0&&sample.length<=343);assert.ok(sample.some(v=>v.type==='shared'));console.log('Realistic FAB: ',realistic.ffuCount,'FFUs,',fullRoutes.length,'routes,',result25.occupied,'indexed voxels,',result25.candidates,'candidates,',result25.counts);console.log('PASS: realistic demo, 4 voxel resolutions and local occupancy visualization data');
+const floor=box('rf-test',[1,1,.85],[2,2,.9],'raised');const vertical=route('vertical',[1.5,1.5,0],[1.5,1.5,2]);const floorReport=analyzeClashes(model([floor]),[vertical]);assert.equal(floorReport.counts.hard,1);assert.equal(floorReport.results[0].openingReview,true);
+const atElbow=route('elbow-branch',[4,0,-1],[4,0,1]);assert.ok(analyzeClashes(model(),[elbow,atElbow]).results.some(r=>r.type==='junction'&&r.b.includes('elbow-branch')&&r.a.includes('bend')||r.type==='junction'&&r.b.includes('bend')));
+console.log('PASS: floor penetration review retained as collision; explicit elbow-centre endpoint review');

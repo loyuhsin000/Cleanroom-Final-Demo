@@ -46,7 +46,7 @@ export function anchoredInput(input,model){if(!input.anchor)return input;const b
 export function buildConnectedRoute(input,model){const r=buildRoute(anchoredInput(input,model),routeBounds(model));if(input.anchor){const b=model.boxes.find(b=>b.id===input.anchor),side=portSide(b,input.system),axis=portAxis(side),sign=side.startsWith('-')?-1:1;const d=r.points[1].map((v,i)=>v-r.start[i]);if(d[axis]*sign<=0||d.some((v,i)=>i!==axis&&Math.abs(v)>1e-8))throw Error('First segment must leave the equipment port outward');const transverse=[0,1,2].filter(i=>i!==axis);const dims=[r.width,r.height];if(transverse.some((i,j)=>r.start[i]-dims[j]/2<b.min[i]-1e-8||r.start[i]+dims[j]/2>b.max[i]+1e-8))throw Error('Duct exceeds port face');}if(input.waypoints==null)r.waypoints=null;return r;}
 export function demoMAURoute(model){const b=model.boxes.find(b=>b.layer==='hvac'&&b.equipmentType==='MAU');if(!b)throw Error('MAU outlet unavailable');const start=outlet(b),shaft=model.shaftWidth;const left=start[1]<model.width/2;const targetY=start[1]<0||start[1]>model.width?start[1]:left?-shaft/2:model.width+shaft/2;return {id:'demo-mau',system:'mau',shape:'rect',order:'YX',anchor:b.id,start,end:[start[0],targetY,model.ceiling+Math.min(.8,(model.height-model.ceiling)*.22)],width:Math.min(.8,shaft*.4,b.max[0]-b.min[0],b.max[1]-b.min[1]),height:Math.min(.5,shaft*.4,b.max[2]-b.min[2],b.max[1]-b.min[1]),clearance:.15};}
 // Floor-specific demonstration: geometry only, no flow/pressure/sizing claim.
-export function demoRoutes(model){
+export function demoRoutes(model,dense=false){
  const L=model.length,W=model.width,z=model.ceiling,gap=model.height-z,C=model.cleanSub,U=model.utilitySub;
  const result=[];
  const route=(id,system,points,extra={})=>{const s=SYSTEMS[system],size=Math.min(s.size[0],L*.035,W*.035,gap*.12,C*.12,U*.12);const h=s.shape==='round'?size:Math.min(s.size[1],gap*.12,C*.12,U*.12);const clean=points.filter((p,i)=>!i||p.some((v,j)=>Math.abs(v-points[i-1][j])>1e-8));result.push({id:'demo-'+id,system,shape:s.shape,order:'XY',width:size,height:h,clearance:.15,start:clean[0],end:clean.at(-1),waypoints:clean.slice(1,-1),...extra});};
@@ -54,29 +54,29 @@ export function demoRoutes(model){
 
  // Penthouse: separate water circuits at illustrative ports of MAU.
  const mau=model.boxes.find(b=>b.id===first.anchor);
- const water=(b,system,id,targetZ)=>{const start=outlet(b,system),side=portSide(b,system),axis=side.endsWith('X')?0:1,sign=side.startsWith('-')?-1:1;const end=[...start];end[axis]=sign>0?(axis===0?L*.94:W+model.shaftWidth*.65):(axis===0?L*.06:-model.shaftWidth*.65);end[2]=targetZ;const s=SYSTEMS[system],size=Math.min(s.size[0],(b.max[1-axis]-b.min[1-axis])*.2,b.max[2]-b.min[2],gap*.1);result.push({id:'demo-'+id,system,shape:'round',order:'XY',width:size,height:size,clearance:.15,start,end,anchor:b.id});};
+ const water=(b,system,id,targetZ)=>{const start=outlet(b,system),side=portSide(b,system),axis=side.endsWith('X')?0:1,sign=side.startsWith('-')?-1:1;const end=[...start];end[axis]=sign>0?(axis===0?L*.94:W+model.shaftWidth*.65):(axis===0?L*.06:-model.shaftWidth*.65);if(!dense&&b.equipmentType==='MAU')end[axis]=start[axis]+sign*.65;end[2]=targetZ;const s=SYSTEMS[system],size=Math.min(s.size[0],(b.max[1-axis]-b.min[1-axis])*.2,b.max[2]-b.min[2],gap*.1);result.push({id:'demo-'+id,system,shape:'round',order:'XY',width:size,height:size,clearance:.15,start,end,anchor:b.id});};
  for(const [i,sys] of ['cws','cwr','chw5s','chw5r','warms','warmr'].entries())water(mau,sys,'pent-'+sys,model.height+model.penthouse*(.45+i*.055));
  // Mezzanine: DCC water circuits, overhead fire main and cable tray.
  for(const b of model.boxes.filter(b=>b.equipmentType==='DCC'))for(const [i,sys] of ['cws','cwr'].entries())water(b,sys,'mezz-'+b.id+'-'+sys,z+gap*(.43+i*.13));
  const mz=z+gap*.30, tz=z+gap*.66;
  route('mezz-fire-main','fire',[[L*.08,W*.18,mz],[L*.92,W*.18,mz],[L*.92,W*.80,mz]]);
  for(const x of [.28,.58,.78])route('mezz-fire-branch-'+x,'fire',[[L*x,W*.18,mz],[L*x,W*.76,mz]]);
- route('mezz-tray','tray',[[L*.1,W*.82,tz],[L*.86,W*.82,tz],[L*.86,W*.55,tz]]);
+ route('mezz-tray','tray',[[L*.1,W*.82,(dense?tz:z+gap*.48)],[L*.86,W*.82,(dense?tz:z+gap*.48)],[L*.86,W*.55,(dense?tz:z+gap*.48)]]);
  // Clean Sub-FAB: differentiated distribution headers just below waffle ribs.
- const headers=[['pcws',.16,.27],['pcwr',.22,.35],['upw',.32,.22],['gas',.42,.18],['vacuum',.58,.40],['exhaust',.68,.52],['drain',.79,.68],['tray',.88,.25]];
+ const headers=[['pcws',dense?.16:.12,.27],['pcwr',.22,.35],['upw',.32,.22],['gas',.42,dense?.18:.25],['vacuum',.58,.40],['exhaust',.68,.52],['drain',.79,.68],['tray',.88,.25]];
  const headerMap={};for(const [sys,y,f] of headers){const h=-Math.max(.78,C*f);headerMap[sys]={y:W*y,z:h};route('clean-'+sys+'-main',sys,[[L*.06,W*y,h],[L*.93,W*y,h]]);}
  // Three representative tool-service takeoffs, where tools exist; terminate at their base.
  const tools=model.boxes.filter(b=>/^tool-/.test(b.id));const selected=tools.length?[tools[0],tools[Math.floor(tools.length/2)],tools.at(-1)].filter((b,i,a)=>a.indexOf(b)===i):[];
- for(const [i,b] of selected.entries()){const x=(b.min[0]+b.max[0])/2,y=(b.min[1]+b.max[1])/2;for(const [j,sys] of ['pcws','pcwr','exhaust'].entries()){const h=headerMap[sys],xx=Math.min(L*.92,Math.max(L*.08,x+(j-1)*Math.min(.35,L*.01)));route('clean-tool-'+i+'-'+sys,sys,[[xx,h.y,h.z],[xx,y,h.z],[xx,y,b.min[2]]]);}}
+ for(const [i,b] of (dense?selected:selected.slice(0,1)).entries()){const x=(b.min[0]+b.max[0])/2,y=(b.min[1]+b.max[1])/2;for(const [j,sys] of (dense?['pcws','pcwr','exhaust']:['pcws']).entries()){const h=headerMap[sys],xx=Math.min(L*.92,Math.max(L*.08,x+(j-1)*Math.min(.35,L*.01)));route('clean-tool-'+i+'-'+sys,sys,[[xx,h.y,h.z],[xx,y,h.z],[xx,y,b.min[2]]]);}}
  // Utility: larger headers and risers, not copies of upper-floor branches.
  const uz=-C-U*.42, exz=-C-U*.22, dz=-C-U*.68;
  route('utility-vacuum-main','vacuum',[[L*.08,W*.22,uz],[L*.92,W*.22,uz]]);
- route('utility-water-main','utilitywater',[[L*.07,W*.13,uz],[L*.92,W*.13,uz],[L*.92,W*.48,uz]]);
+ route('utility-water-main','utilitywater',[[L*.07,W*.13,(dense?uz:uz-.6)],[L*.92,W*.13,(dense?uz:uz-.6)],[L*.92,W*.48,(dense?uz:uz-.6)]]);
  route('utility-exhaust-main','exhaust',[[L*.08,W*.76,exz],[L*.92,W*.76,exz]],{width:Math.min(1.2,L*.035,W*.035),height:Math.min(.7,U*.18)});
  route('utility-drain-main','drain',[[L*.08,W*.84,dz],[L*.92,W*.84,dz],[L*.92,W*.60,dz]],{width:Math.min(.45,W*.025,L*.025)});
  route('utility-tray','tray',[[L*.15,W*.45,-C-U*.16],[L*.85,W*.45,-C-U*.16],[L*.85,W*.22,-C-U*.16]]);
  for(const [sys,x,target] of [['vacuum',.19,uz],['exhaust',.38,exz],['drain',.65,dz]]){const h=headerMap[sys];route('riser-'+sys,sys,[[L*x,h.y,h.z],[L*x,h.y,target],[L*x,sys==='exhaust'?W*.76:sys==='drain'?W*.84:W*.22,target]]);}
  // Illustrative equipment-side connections; no process-gas network or treatment capacity is implied.
- for(const b of model.boxes.filter(b=>/^scrubber-|^pump-/.test(b.id))){const x=(b.min[0]+b.max[0])/2,y=(b.min[1]+b.max[1])/2,sys=b.id.startsWith('pump')?'vacuum':'exhaust',h=sys==='vacuum'?uz:exz;route('utility-'+b.id,sys,[[x,sys==='vacuum'?W*.22:W*.76,h],[x,y,h],[x,y,b.max[2]]]);}
+ for(const b of model.boxes.filter(b=>/^scrubber-|^pump-/.test(b.id)&&(dense||b.id.endsWith('-0')))){const x=(b.min[0]+b.max[0])/2,y=(b.min[1]+b.max[1])/2,sys=b.id.startsWith('pump')?'vacuum':'exhaust',h=sys==='vacuum'?uz:exz;route('utility-'+b.id,sys,[[x,sys==='vacuum'?W*.22:W*.76,h],[x,y,h],[x,y,b.max[2]]]);}
  return result;
 }

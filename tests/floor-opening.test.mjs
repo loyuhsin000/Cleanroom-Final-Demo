@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {previewFloorOpening} from '../js/floor-opening.js';
+import {buildConnectedRoute,demoRoutes} from '../js/mep-routing.js';
+import {buildSpatialModel} from '../js/model-3d.js';
+import {calculateFABGeometry,FAB_DEFAULTS} from '../js/fab-geometry.js';
+import {createLayout,snapshotPlan} from '../js/ceiling-layout.js';
+import {analyzeClashes} from '../js/clash-engine.js';
+import {detour} from '../js/clash-repair.js';
+const eq={length_mm:575,width_mm:575,height_mm:350,filter_length_mm:570,filter_width_mm:570,airflow_min_m3h:420,airflow_max_m3h:600};
+const layout=createLayout({length:40,width:25,height:4.5,targetACH:75},eq,662,510);
+const model=buildSpatialModel(calculateFABGeometry(FAB_DEFAULTS).geometry,snapshotPlan(layout),eq);
+const routes=demoRoutes(model).map(r=>buildConnectedRoute(r,model));const baseline=analyzeClashes(model,routes);assert.equal(model.ffuCount,693);assert.equal(routes.length,35);assert.equal(new Set(routes.map(r=>r.system)).size,17);assert.ok(baseline.counts.hard+baseline.counts.clearance<10);assert.equal(demoRoutes(model,true).length,47);
+const target=baseline.results.find(r=>r.openingReview),route=routes.find(r=>r.id===target.route),opening=previewFloorOpening(model,route,target);assert.ok(Math.abs(opening.max[0]-opening.min[0]-.53)<1e-8);assert.ok(opening.cut>=1);assert.ok(!opening.next.some(b=>b.id===target.b));assert.ok(model.boxes.some(b=>b.id===target.b));assert.deepEqual(opening.model.boxes.filter(b=>b.layer!=='raised'),model.boxes.filter(b=>b.layer!=='raised'));
+const after=analyzeClashes(opening.model,routes);assert.ok(after.counts.hard<baseline.counts.hard);assert.ok(!after.results.some(r=>r.b===target.b));assert.throws(()=>previewFloorOpening({...model,boxes:[...model.boxes,{id:'support-test',layer:'pedestals',min:opening.min.map(v=>v-.1),max:opening.max}]},route,target));
+console.log('Default',baseline.counts,'opening applied',after.counts,'routes',routes.length,'cut panels',opening.cut);
+const m={length:10,width:10,height:10,penthouse:5,cleanSub:4,utilitySub:6,shaftWidth:3,boxes:[],members:[]};const r=buildConnectedRoute({id:'short',system:'pcws',shape:'round',width:.22,height:.22,clearance:.15,start:[4,4,1],end:[4,4,1.3]},m);const next=detour(r,{a:'short-segment-1',region:{min:[4,4,1.1],max:[4,4,1.2]}},0,.5,.25,m);assert.deepEqual(next.start,r.start);assert.deepEqual(next.end,r.end);assert.ok(Math.abs(next.length-r.length-1)<1e-8);console.log('PASS: short-segment fallback, panel cut, nonstructural restriction, unchanged original');

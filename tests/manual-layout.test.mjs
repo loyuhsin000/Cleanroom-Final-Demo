@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createLayout,snapshotPlan,editCells,createEditHistory} from '../js/ceiling-layout.js';
+import {performance} from '../js/engineering.js';
+const l=createLayout({length:4,width:3,height:4.5,targetACH:75},{length_mm:575,width_mm:575,filter_length_mm:570,filter_width_mm:570},4,510);
+const p=l.plans.single,h=createEditHistory();p.placed.clear();h.record(p.placed);
+assert.equal(editCells(p,[0,1,l.columns,-1,l.columns*l.rows,1],'add'),true);
+assert.equal(p.placed.size,3);assert.equal(snapshotPlan(l).positions.length,3);
+assert.equal(editCells(p,[1],'add'),false);assert.equal(editCells(p,[1],'remove'),true);
+assert.equal(editCells(p,[1],'toggle'),true);
+const after=new Set(p.placed);p.placed=h.undo(p.placed);assert.equal(p.placed.size,0);assert.equal(snapshotPlan(l).coverage.nominalACH,0);
+p.placed=h.redo(p.placed);assert.deepEqual(p.placed,after);assert.equal(performance({volume:54,targetACH:75,airflow:510,powerW:140},p.placed.size).powerKW,.42);
+p.placed=h.undo(p.placed);h.record(p.placed);editCells(p,[2],'add');assert.equal(h.canRedo,false);
+console.log('PASS: unrestricted adjacent cells, invalid IDs, batch idempotence, undo/redo, zero count and live power');

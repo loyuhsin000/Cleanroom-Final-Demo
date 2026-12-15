@@ -23,7 +23,7 @@ export function createEditHistory(limit=50) {
 
 const copy = {
     en: {
-        tools:"Process tools (schematic projection)", foup:"EFEM + FOUP", oht:"OHT rails", coverageNote:"Reference: 25–30% filter coverage; 60–90 ACH. Catalog filter dimensions are outer dimensions, not verified active media. Tool positions are hypothetical. Energy remains at catalog estimate, not the calculated required flow.", title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
+        tools:"Process tools (schematic projection)", foup:"EFEM + FOUP", oht:"OHT rails", coverageNote:"Reference range: 25–30% filter coverage; 60–90 ACH. Catalog filter dimensions are outer dimensions, not verified active media. Tool positions are hypothetical. Energy remains at catalog estimate, not the calculated required flow.", title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
         generate: "Generate FFU layout",
         reset: "Reset layout", missing: "Calculate performance to generate the ceiling layouts.",
         unsupported: "This room and FFU combination is outside the supported grid size or lacks FFU dimensions.",
@@ -38,7 +38,7 @@ const copy = {
         rule: "Ceiling rows are ranked by distance to hypothetical aisle centerlines. Leave one empty cell between FFUs and one empty row between occupied rows. Complete the final row, even if the minimum count is exceeded; reassess ACH and coverage. If spacing limits capacity, report the shortfall. Rectangular modules are estimated from casing dimensions; verify actual grid specifications. Tool positions are schematic; this is not CFD."
     },
     zh: {
-        tools:"製程機台（示意投影）", foup:"EFEM + FOUP", oht:"OHT 軌道", coverageNote:"課程參考：濾網覆蓋率 25–30%、60–90 ACH。型錄濾網尺寸為外框，非已驗證有效面積；機台位置為假設配置。耗能仍按型錄估算，非所需風量工況。", title: "2D 天花板配置", schematic: "初步配置",
+        tools:"製程機台（示意投影）", foup:"EFEM + FOUP", oht:"OHT 軌道", coverageNote:"參考範圍：濾網覆蓋率 25–30%、換氣次數 60–90 次／小時。型錄濾網尺寸為外框，非已驗證有效面積；機台位置為假設配置。耗能仍按型錄估算，非所需風量工況。", title: "2D 天花板配置", schematic: "初步配置",
         generate: "自動生成 FFU 配置",
         reset: "重設配置", missing: "請先完成效能計算，再生成天花板配置。",
         unsupported: "空間與 FFU 的組合超出格網支援範圍，或資料庫缺少 FFU 尺寸。",

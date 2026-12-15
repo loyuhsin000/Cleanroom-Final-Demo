@@ -128,5 +128,8 @@ export function setupClashUI(root,getModel,getRoutes,onHighlight,onEdit,onReplac
  $('clashLogExport').onclick=()=>{const csv=historyCSV(log,eventText),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='clash-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  $('clashLogReset').onclick=()=>{if(!confirm(tr('Reset the clash record (statuses, resolved list, requests and history)? The model is not changed.','確定重設碰撞紀錄（狀態、已解決清單、開孔需求與歷程）？模型不會改變。')))return;log=createLog();lastOutcome=null;if(report)lastOutcome=reconcile(log,report,{routeIds:new Set(getRoutes().map(r=>r.id))});notice=tr('Record reset; current results are the new baseline.','紀錄已重設，目前結果為新的初始基準。');render();};
  $('clashRun').onclick=()=>run();$('clashFilter').onchange=()=>{page=0;render();};$('clashPrev').onclick=()=>{page--;render();};$('clashNext').onclick=()=>{page++;render();};$('clashVoxelMode').onchange=()=>highlight();$('clashClear').onclick=()=>{selected=null;highlight();render();};for(const id of ['clashSize','clashFFU'])$(id).onchange=()=>invalidate();
- render();return {invalidate,refresh(l){lang=l;render();},getReport:()=>report,getRecord:()=>log};
+ render();return {invalidate,refresh(l){lang=l;render();},getReport:()=>report,getRecord:()=>log,
+  // STEP 09 export hooks
+  getHistoryCSV:()=>log.events.length?historyCSV(log,eventText):null,
+  getOpenIssues:()=>activeItems().map(it=>({id:it.sig,name:issueName(it),status:it.status,point:it.sample?.point})).filter(i=>Array.isArray(i.point))};
 }

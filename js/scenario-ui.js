@@ -1,5 +1,5 @@
 // STEP 08: Scenario Comparison page (page 5).
-import {MAX_SCENARIOS,SCENARIO_COLORS,COURSE_REFERENCE,METRICS,CRITERIA,makeScenario,nextName,compareScenarios,scoreScenarios,loadScenarios,saveScenarios} from './scenario.js';
+import {MAX_SCENARIOS,SCENARIO_COLORS,REFERENCE_RANGES,METRICS,CRITERIA,makeScenario,nextName,compareScenarios,scoreScenarios,loadScenarios,saveScenarios,validScenario} from './scenario.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -64,7 +64,7 @@ export function setupScenarioUI(root,{collect,apply,storage=window.localStorage}
  }
  function charts(){
   const pick=k=>METRICS.find(m=>m.key===k);
-  const list=[bars(pick('annualKWh')),bars(pick('annualCost')),bars(pick('coverage'),COURSE_REFERENCE.coverage),bars(pick('ach'),COURSE_REFERENCE.ach)];
+  const list=[bars(pick('annualKWh')),bars(pick('annualCost')),bars(pick('coverage'),REFERENCE_RANGES.coverage),bars(pick('ach'),REFERENCE_RANGES.ach)];
   if(items.some(s=>s.metrics.clashAnalyzed))list.push(bars(pick('clashOpen')));
   return `<section class="scenario-block"><h4>${tr('Charts','圖表')}</h4><p class="fab-note">${tr('Shaded band = reference range. Hover a bar for its value; the table above holds every value.','淺色帶＝參考範圍。滑鼠移到長條上可看數值；上方表格列出全部數值。')}</p><div class="scenario-charts">${list.join('')}</div></section>`;
  }
@@ -94,5 +94,7 @@ export function setupScenarioUI(root,{collect,apply,storage=window.localStorage}
  }
 
  render();
- return {refresh(l){if(l)lang=l;notice='';render();},saveCurrent,getItems:()=>items,getBaseline:()=>baseline};
+ return {refresh(l){if(l)lang=l;notice='';render();},saveCurrent,getItems:()=>items,getBaseline:()=>baseline,
+  // STEP 09: replace the list from an imported project file
+  replace(list,base){items=(list||[]).filter(validScenario).slice(0,MAX_SCENARIOS);baseline=items.some(s=>s.id===base)?base:items[0]?.id??null;persist();render();return items.length;}};
 }

@@ -3,7 +3,7 @@
 export const MAX_SCENARIOS=4;
 export const STORAGE_KEY='cleanroom.scenarios.v1';
 export const SCENARIO_COLORS=['#5a86c4','#b8704f','#00a888','#a9883b']; // muted slate blue, terracotta, green, ochre; validated on #101c25 (CVD 7.6 → names are always direct labels)
-export const COURSE_REFERENCE={coverage:[25,30],ach:[60,90]};           // course slides: modern FOUP fab, FFU 25–30 %, 60–90 ACH
+export const REFERENCE_RANGES={coverage:[25,30],ach:[60,90]};           // reference ranges: FFU coverage 25–30 %, 60–90 ACH
 
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const pos=v=>{const n=num(v);return n!==null&&n>0?n:null;};
@@ -15,9 +15,9 @@ export const METRICS=[
  {key:'equipment',en:'FFU model',zh:'FFU 型號',unit:'',better:null,text:true},
  {key:'required',en:'Required FFUs',zh:'需求台數',unit:'',digits:0,better:'low'},
  {key:'count',en:'Placed FFUs',zh:'配置台數',unit:'',digits:0,better:'low'},
- {key:'ach',en:'Layout ACH',zh:'配置換氣次數',unit:'1/h',digits:1,better:'range',range:COURSE_REFERENCE.ach},
+ {key:'ach',en:'Layout ACH',zh:'配置換氣次數',unit:'1/h',digits:1,better:'range',range:REFERENCE_RANGES.ach},
  {key:'achMargin',en:'ACH margin vs target',zh:'換氣次數餘裕',unit:'%',digits:1,better:null},
- {key:'coverage',en:'Filter coverage',zh:'濾網覆蓋率',unit:'%',digits:1,better:'range',range:COURSE_REFERENCE.coverage},
+ {key:'coverage',en:'Filter coverage',zh:'濾網覆蓋率',unit:'%',digits:1,better:'range',range:REFERENCE_RANGES.coverage},
  {key:'totalAirflow',en:'Total airflow',zh:'總風量',unit:'m³/h',digits:0,better:null},
  {key:'powerKW',en:'Fan power',zh:'風機功率',unit:'kW',digits:2,better:'low'},
  {key:'annualKWh',en:'Annual energy',zh:'年耗電',unit:'kWh',digits:0,better:'low'},
@@ -85,7 +85,7 @@ export function criterionScores(s,list){
  const e=list.map(x=>x.metrics.annualKWh).filter(v=>typeof v==='number');
  if(typeof m.annualKWh==='number'&&e.length){const lo=Math.min(...e),hi=Math.max(...e);out.energy=hi-lo<1e-9?100:100*(hi-m.annualKWh)/(hi-lo);}
  if(typeof m.ach==='number'){const margin=(m.ach-m.targetACH)/m.targetACH;out.airflow=margin<-1e-9?0:margin<=.10?100:Math.max(0,100-(margin-.10)*400);} // >35 % over target → 0
- if(typeof m.coverage==='number')out.coverage=Math.max(0,100-10*distance(m.coverage,COURSE_REFERENCE.coverage));              // 10 points per % outside band
+ if(typeof m.coverage==='number')out.coverage=Math.max(0,100-10*distance(m.coverage,REFERENCE_RANGES.coverage));              // 10 points per % outside band
  if(m.clashAnalyzed&&typeof m.clashPercent==='number')out.clash=m.clashPercent;
  return out;
 }

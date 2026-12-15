@@ -6,7 +6,7 @@ export function cameraBasis(yaw,pitch){
  return {X:[c,-s,0],Y:[-s*p,-c*p,q],Z:[-s*q,-c*q,-p]};
 }
 export function createSpatialRenderer(canvas){
- const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
+ const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true,preserveDrawingBuffer:true}) /* STEP 09: allow PNG export of the last frame */;
  if(!gl)throw new Error('WebGL unavailable');
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;};
  const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,`attribute vec3 pos;attribute vec3 color;uniform mat4 transform;varying vec3 shade;void main(){gl_Position=transform*vec4(pos,1.0);shade=color;}`));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.0);}`));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));

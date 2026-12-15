@@ -142,5 +142,5 @@ export function setupSpatialView(root,getState){
  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.2,Math.min(40,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});
  canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,e.button===1||e.button===2||e.shiftKey||$('cameraPan').checked];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(drag[2]){pan[0]+=2*dx/canvas.clientWidth;pan[1]-=2*dy/canvas.clientHeight;}else{yaw+=dx*.008;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.008));}drag=[e.clientX,e.clientY,drag[2]];draw();});for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,()=>drag=null);
 
- return {refresh,getModel:()=>model,getRoutes:mep.getRoutes,getClashReport:clash.getReport,getClashRecord:()=>clash.getRecord()};
+ return {refresh,getModel:()=>model,getRoutes:mep.getRoutes,getClashReport:clash.getReport,getClashRecord:()=>clash.getRecord(),getClashHistoryCSV:()=>clash.getHistoryCSV(),getOpenClashes:()=>clash.getOpenIssues(),getCanvas:()=>canvas};
 }

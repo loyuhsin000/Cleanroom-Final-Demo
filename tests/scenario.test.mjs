@@ -15,7 +15,7 @@ assert.throws(()=>makeScenario(state({metrics:{count:2.5}})),/layout/);
 assert.equal(makeScenario(state(),{name:'  '}).name,'Scenario');
 
 // 2. Comparison: deltas vs baseline, best per metric, reference range flags.
-const b=makeScenario(state({metrics:{count:260,ach:53,coverage:23.4,annualKWh:341640,annualCost:1366560,powerKW:39,clash:{hard:2,clearance:1,open:3,coordination:1,percent:50}}}),{id:'b',name:'方案 B',time:2});
+const b=makeScenario(state({metrics:{count:260,ach:53,coverage:18.4,annualKWh:341640,annualCost:1366560,powerKW:39,clash:{hard:2,clearance:1,open:3,coordination:1,percent:50}}}),{id:'b',name:'方案 B',time:2});
 const rows=compareScenarios([a,b],'a');
 const energy=rows.find(r=>r.key==='annualKWh');assert.equal(energy.cells[0].delta,null);assert.equal(energy.cells[1].delta,341640-394200);
 assert.ok(energy.cells[1].best&&!energy.cells[0].best);

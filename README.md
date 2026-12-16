@@ -87,7 +87,7 @@ Default geometry (40 × 25 m, 4.5 m clear height), target 75 ACH, ACDT SD420S, 2
 |---|---|
 | Required / placed FFUs | 322 / 323 |
 | Layout ACH | 75.4 |
-| Filter outer coverage | 21.5 % (below the 25–30 % reference range) |
+| Filter outer coverage | 21.5 % (within the 20–30 % reference range) |
 | Annual FFU energy | 288,607 kWh |
 | Annual FFU electricity cost | NT$ 1,010,124 |
 
@@ -119,7 +119,7 @@ Values come from the catalog midpoint airflow and power of that model; they chan
 
 ### Scenario comparison (page 05)
 - A scenario is a frozen snapshot of inputs and results, stored in the browser (up to four).
-- The comparison table shows differences from the baseline (percentage metrics in percentage points), marks the best value and flags values outside the reference ranges (coverage 25–30 %, 60–90 ACH).
+- The comparison table shows differences from the baseline (percentage metrics in percentage points), marks the best value and flags values outside the reference ranges (coverage 20–30 %, 60–90 ACH).
 - Charts compare annual energy, cost, coverage, ACH and unresolved clashes.
 - A weighted score (energy, ACH margin, coverage, clash resolution; adjustable weights) uses only the criteria that every scenario has data for.
 - Loading a scenario restores its inputs and FFU model and recalculates.
@@ -270,7 +270,7 @@ No build step and no external JavaScript libraries are used.
 ## Known limitations
 
 - Results are preliminary estimates from catalog data. They are not CFD, cleanliness certification, ISO classification, hydraulic, structural or code verification.
-- Reference ranges (25–30 % filter coverage, 60–90 ACH, 0.45 m/s FFU face velocity) are guidance, not compliance thresholds. Coverage uses the filter outer dimensions, because the catalog does not give the effective media area.
+- Reference ranges (20–30 % filter coverage, 60–90 ACH, 0.45 m/s FFU face velocity) are guidance, not compliance thresholds. Coverage uses the filter outer dimensions, because the catalog does not give the effective media area.
 - Energy and cost cover FFU fans only, not MAU, DCC, chillers, pumps or other loads.
 - Structural members, process tools, MAU/DCC, utility equipment and MEP routes are schematic. Equipment counts and positions are illustrative, not calculated capacities.
 - Clash counts are envelope pairs and tracked items, not certified physical incidents. Opening sizes and tolerances are schematic.

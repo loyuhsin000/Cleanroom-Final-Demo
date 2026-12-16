@@ -4,7 +4,7 @@ import {planPlacement,processGeometry} from '../js/placement-engine.js';
 const room={length:40,width:25,height:4.5,targetACH:75};
 const equipment={length_mm:575,width_mm:575,filter_length_mm:570,filter_width_mm:570,airflow_min_m3h:420,airflow_max_m3h:600};
 const a=createLayout(room,equipment,662,510);
-for(const key of ['single']){const s=snapshotPlan(a,key);assert.equal(s.count,693);assert.equal(s.capacity,693);assert.equal(s.autoChoice.mode,'airflow-fallback');assert.ok(s.coverage.filterCoverage<25);assert.ok(s.coverage.nominalACH>=75&&s.coverage.nominalACH<=90);assert.equal(new Set(s.positions.map(p=>p.cellId)).size,s.count);assert.ok(s.positions.every(p=>p.x-p.length/2>=0&&p.y-p.width/2>=0&&p.x+p.length/2<=40&&p.y+p.width/2<=25));}
+for(const key of ['single']){const s=snapshotPlan(a,key);assert.equal(s.count,693);assert.equal(s.capacity,693);assert.equal(s.autoChoice.mode,'joint');assert.equal(s.autoChoice.count,662);assert.ok(s.coverage.filterCoverage>=20&&s.coverage.filterCoverage<=30);assert.ok(s.coverage.nominalACH>=75&&s.coverage.nominalACH<=90);assert.equal(new Set(s.positions.map(p=>p.cellId)).size,s.count);assert.ok(s.positions.every(p=>p.x-p.length/2>=0&&p.y-p.width/2>=0&&p.x+p.length/2<=40&&p.y+p.width/2<=25));}
 assert.ok([...a.plans.single.placed].every(id=>a.plans.single.allowed.has(id)));
 assert.deepEqual(planPlacement([0,1,2,3],2,4),planPlacement([3,2,1,0],2,4));
 const missing=createLayout(room,{...equipment,filter_length_mm:null},662,510);assert.equal(snapshotPlan(missing,'single').coverage.filterCoverage,null);assert.equal(snapshotPlan(missing,'single').count,693);

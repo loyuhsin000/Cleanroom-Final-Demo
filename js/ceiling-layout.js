@@ -23,7 +23,7 @@ export function createEditHistory(limit=50) {
 
 const copy = {
     en: {
-        tools:"Process tools (schematic projection)", foup:"EFEM + FOUP", oht:"OHT rails", coverageNote:"Reference range: 25–30% filter coverage; 60–90 ACH. Catalog filter dimensions are outer dimensions, not verified active media. Tool positions are hypothetical. Energy remains at catalog estimate, not the calculated required flow.", title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
+        tools:"Process tools (schematic projection)", foup:"EFEM + FOUP", oht:"OHT rails", coverageNote:"Reference range: 20–30% filter coverage; 60–90 ACH. Catalog filter dimensions are outer dimensions, not verified active media. Tool positions are hypothetical. Energy remains at catalog estimate, not the calculated required flow.", title: "2D Ceiling Layout", schematic: "PRELIMINARY LAYOUT",
         generate: "Generate FFU layout",
         reset: "Reset layout", missing: "Calculate performance to generate the ceiling layouts.",
         unsupported: "This room and FFU combination is outside the supported grid size or lacks FFU dimensions.",
@@ -38,7 +38,7 @@ const copy = {
         rule: "Ceiling rows are ranked by distance to hypothetical aisle centerlines. Leave one empty cell between FFUs and one empty row between occupied rows. Complete the final row, even if the minimum count is exceeded; reassess ACH and coverage. If spacing limits capacity, report the shortfall. Rectangular modules are estimated from casing dimensions; verify actual grid specifications. Tool positions are schematic; this is not CFD."
     },
     zh: {
-        tools:"製程機台（示意投影）", foup:"EFEM + FOUP", oht:"OHT 軌道", coverageNote:"參考範圍：濾網覆蓋率 25–30%、換氣次數 60–90 次／小時。型錄濾網尺寸為外框，非已驗證有效面積；機台位置為假設配置。耗能仍按型錄估算，非所需風量工況。", title: "2D 天花板配置", schematic: "初步配置",
+        tools:"製程機台（示意投影）", foup:"EFEM + FOUP", oht:"OHT 軌道", coverageNote:"參考範圍：濾網覆蓋率 20–30%、換氣次數 60–90 次／小時。型錄濾網尺寸為外框，非已驗證有效面積；機台位置為假設配置。耗能仍按型錄估算，非所需風量工況。", title: "2D 天花板配置", schematic: "初步配置",
         generate: "自動生成 FFU 配置",
         reset: "重設配置", missing: "請先完成效能計算，再生成天花板配置。",
         unsupported: "空間與 FFU 的組合超出格網支援範圍，或資料庫缺少 FFU 尺寸。",
@@ -171,11 +171,11 @@ export function setupCeilingLayout(section, onChange = () => {}) {
         ].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
         const statusEl=section.querySelector("#coverageStatus");
         const range=m.filterCoverage==null?tr("Filter area unavailable; coverage cannot be assessed.","缺少濾網面積，無法評估覆蓋率。"):
-          m.filterCoverage<25?tr("Below 25% reference (outer-area proxy).","低於 25% 參考值（外框代理值）。"):m.filterCoverage>30?tr("Above 30% reference (outer-area proxy).","高於 30% 參考值（外框代理值）。"):tr("Within 25–30% reference (outer-area proxy only).","位於 25–30% 參考範圍（僅外框代理值）。");
+          m.filterCoverage<20?tr("Below 20% reference (outer-area proxy).","低於 20% 參考值（外框代理值）。"):m.filterCoverage>30?tr("Above 30% reference (outer-area proxy).","高於 30% 參考值（外框代理值）。"):tr("Within 20–30% reference (outer-area proxy only).","位於 20–30% 參考範圍（僅外框代理值）。");
         const flow=m.requiredUnitFlow==null||m.flowMin==null?tr("Operating point unverified.","運轉點未確認。") : m.requiredUnitFlow>=m.flowMin-1e-8&&m.requiredUnitFlow<=m.flowMax+1e-8?tr("Required unit flow falls inside catalog range; power at that point is unverified.","所需單台風量位於型錄範圍，該工況功率未確認。"):tr("Required unit flow outside catalog range; change count/model or target.","所需單台風量超出型錄範圍，請調整台數、型號或目標。");
         const rowNote=snap.count>snap.autoChoice.count?tr(` Current layout has ${snap.count-snap.autoChoice.count} units above the automatic target; current metrics govern.`,` 目前配置比自動目標多 ${snap.count-snap.autoChoice.count} 台；以目前配置數據為準。`):"";
         const coverageCapacity = m.filterTotal != null && snap.count > 0 ? m.filterTotal / snap.count * snap.capacity / (layout.length * layout.width) * 100 : null;
-        const spacingNote=coverageCapacity!=null && coverageCapacity<25?tr(` Automatic spacing limits filter outer coverage to ${coverageCapacity.toFixed(2)}%; manual edits may exceed this automatic limit.`,` 自動間隔配置的濾網外框覆蓋率上限為 ${coverageCapacity.toFixed(2)}%；手動配置可超過此自動限制。`):"";
+        const spacingNote=coverageCapacity!=null && coverageCapacity<20?tr(` Automatic spacing limits filter outer coverage to ${coverageCapacity.toFixed(2)}%; manual edits may exceed this automatic limit.`,` 自動間隔配置的濾網外框覆蓋率上限為 ${coverageCapacity.toFixed(2)}%；手動配置可超過此自動限制。`):"";
         statusEl.textContent=(snap.autoChoice.mode==="joint"?tr("Minimum automatic count selected to satisfy both reference ranges before full-row rounding. ","完整列進位前的最低自動台數符合兩項參考範圍。 "):tr("No jointly feasible nominal count (or missing data); using airflow-based fallback. ","無同時符合條件的名目台數（或資料不足），改採風量需求台數。 "))+range+" "+flow+rowNote+spacingNote+" "+(layout.targetACH>=60&&layout.targetACH<=90?"":tr("Target outside 60–90 ACH reference.","目標超出 60–90 ACH 參考範圍。"));
         if(effective) statusEl.textContent=statusEl.textContent.replaceAll("outer-area proxy only","user-entered effective area").replaceAll("outer-area proxy","user-entered effective area").replaceAll("filter outer coverage","effective coverage").replaceAll("僅外框代理值","自訂有效面積").replaceAll("外框代理值","自訂有效面積").replaceAll("濾網外框覆蓋率","有效面積覆蓋率");
         statusEl.dataset.state=m.filterCoverage==null?"neutral":m.filterCoverage>=25&&m.filterCoverage<=30&&m.requiredUnitFlow>=m.flowMin&&m.requiredUnitFlow<=m.flowMax&&m.nominalACH>=layout.targetACH&&m.nominalACH<=90&&layout.targetACH>=60&&layout.targetACH<=90?"ok":"warning";

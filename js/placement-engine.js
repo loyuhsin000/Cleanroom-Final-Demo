@@ -60,7 +60,7 @@ export function selectCount(layout, required, capacity) {
     const m=coverageMetrics(layout,1);
     const fallback={count:Math.min(required,capacity),mode:'airflow-fallback'};
     if(!(m.filterCoverage>0 && m.nominalACH>0 && layout.targetACH>=60 && layout.targetACH<=90)) return fallback;
-    const lower=Math.max(required,Math.ceil(25/m.filterCoverage-1e-9));
+    const lower=Math.max(required,Math.ceil(20/m.filterCoverage-1e-9));
     const upper=Math.min(capacity,Math.floor(30/m.filterCoverage+1e-9),Math.floor(90/m.nominalACH+1e-9));
     if(lower<=upper) return {count:lower,mode:'joint'};
     return fallback;

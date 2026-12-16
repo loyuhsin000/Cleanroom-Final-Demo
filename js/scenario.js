@@ -3,7 +3,7 @@
 export const MAX_SCENARIOS=4;
 export const STORAGE_KEY='cleanroom.scenarios.v1';
 export const SCENARIO_COLORS=['#5a86c4','#b8704f','#00a888','#a9883b']; // muted slate blue, terracotta, green, ochre; validated on #101c25 (CVD 7.6 → names are always direct labels)
-export const REFERENCE_RANGES={coverage:[25,30],ach:[60,90]};           // reference ranges: FFU coverage 25–30 %, 60–90 ACH
+export const REFERENCE_RANGES={coverage:[20,30],ach:[60,90]};           // reference ranges: FFU coverage 20–30 %, 60–90 ACH
 
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const pos=v=>{const n=num(v);return n!==null&&n>0?n:null;};
@@ -77,7 +77,7 @@ export function distance(v,[lo,hi]){return v<lo?lo-v:v>hi?v-hi:0;}
 export const CRITERIA=[
  {key:'energy',en:'Annual energy (lower)',zh:'年耗電（越低越好）',weight:35},
  {key:'airflow',en:'ACH meets target, not oversized',zh:'換氣次數達標且不過度設計',weight:25},
- {key:'coverage',en:'Coverage in reference range 25–30 %',zh:'覆蓋率符合參考範圍 25–30%',weight:20},
+ {key:'coverage',en:'Coverage in reference range 20–30 %',zh:'覆蓋率符合參考範圍 20–30%',weight:20},
  {key:'clash',en:'Clash items resolved',zh:'碰撞處理進度',weight:20},
 ];
 export function criterionScores(s,list){

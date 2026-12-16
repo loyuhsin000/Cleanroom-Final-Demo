@@ -67,7 +67,7 @@ const copy = {
         belowTruss: "Clearance Below Truss", span: "Truss Span", spacing: "Actual Truss Spacing", count: "Truss Count", panels: "Panels per Truss", actualPanel: "Actual Panel Length",
         assumptions: "FAB-level schematic with perimeter supports. Member sizes, spacing and deck thickness are editable modeling assumptions, not structural design values.",
         reference: "Reference: 2019 high-tech semiconductor fab structural design article, 46(6), pp. 30–31 (DOI in README). Typical cited truss span: 25–50 m. No structural, vibration or load verification is performed.",
-        plan: "FAB Structural Plan · Schematic", section: "Local FAB Spatial Coordination Section", overview: "FAB HVAC System Overview", referenceBasis: "Reference range: 25–30% filter coverage and 60–90 ACH (not an ISO compliance rule). Default mezzanine gross height 4.6 m includes truss and upper deck; the default target is 75 ACH (editable).", reset: "Reset Geometry Defaults",
+        plan: "FAB Structural Plan · Schematic", section: "Local FAB Spatial Coordination Section", overview: "FAB HVAC System Overview", referenceBasis: "Reference range: 20–30% filter coverage and 60–90 ACH (not an ISO compliance rule). Default mezzanine gross height 4.6 m includes truss and upper deck; the default target is 75 ACH (editable).", reset: "Reset Geometry Defaults",
         valid: "Geometry inputs are consistent. FFU installation and duct clearance are not yet verified.",
         dimensions: "Enter finite positive dimensions; raised floor and deck thickness may be zero.", height: "The truss extends below the cleanroom ceiling. Check vertical dimensions.",
         members: "Member envelopes do not fit within the truss depth, spacing or panel length.", limit: "Maximum 100 bays and 100 panels per truss for this prototype.",
@@ -81,7 +81,7 @@ const copy = {
         area: "室內面積", volume: "室內有效體積", overhead: "夾層總高度", belowDeck: "樓板下方淨高", belowTruss: "桁架下方淨高", span: "桁架跨度", spacing: "實際桁架間距", count: "桁架數量", panels: "每組桁架節間數", actualPanel: "實際節間長度",
         assumptions: "FAB 生產層概念模型，假設外圍支承。構件尺寸、間距與樓板厚度均為可修改的幾何建模假設，並非結構設計值。",
         reference: "參考：栗正暐、黃宣諭（2019），高科技半導體廠結構設計之關鍵考量，46(6)，第 30–31 頁。文獻所述常見桁架跨度 25–50 m。未驗證結構、振動或載重。",
-        plan: "桁架平面 · 示意", section: "FAB 局部空間協調剖面", overview: "FAB 完整空調系統剖面", referenceBasis: "參考範圍：濾網覆蓋率 25–30%、換氣次數 60–90 次／小時（非 ISO 合規判定）。預設夾層總高 4.6 m 包含桁架與上方樓板；預設目標為 75 ACH，可修改。", reset: "恢復預設空間參數",
+        plan: "桁架平面 · 示意", section: "FAB 局部空間協調剖面", overview: "FAB 完整空調系統剖面", referenceBasis: "參考範圍：濾網覆蓋率 20–30%、換氣次數 60–90 次／小時（非 ISO 合規判定）。預設夾層總高 4.6 m 包含桁架與上方樓板；預設目標為 75 ACH，可修改。", reset: "恢復預設空間參數",
         valid: "幾何輸入一致；尚未驗證 FFU 安裝及風管淨空。", dimensions: "請輸入有限的正數尺寸，高架地板與樓板厚度可為零。", height: "桁架底部低於無塵室天花板，請確認垂直尺寸。", members: "構件外包尺寸超出桁架深度、間距或節間長度。", limit: "本原型每方向最多 100 跨、每組桁架最多 100 節間。",
         spanWarning: "跨度超出文獻參考範圍 25–50 m，需依個案驗證。", zeroClearance: "桁架下方沒有連續淨空。",
         deck: "上方樓板", truss: "鋼構桁架", free: "桁架下方淨高", clean: "無塵室淨高", raised: "高架地板", perimeter: "假設外圍支承", figureNote: "初步幾何示意 · 非施工詳圖"
